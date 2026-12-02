@@ -4,7 +4,6 @@ using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Threading;
@@ -15,7 +14,8 @@ namespace MacroPilot.Cloud;
 public sealed record CloudSession(string Token, string UserId, string Username, long Expires);
 public sealed record CloudPlanInfo(string Id, string Name, int Revision, string Sha256, long Bytes, long UpdatedAt)
 {
-    public string Display => $"{Name}  ·  v{Revision}  ·  {Bytes / 1024.0:F1} KiB  ·  {DateTimeOffset.FromUnixTimeSeconds(UpdatedAt).LocalDateTime:g}";
+    public string Details => $"v{Revision}  ·  {Bytes / 1024.0:F1} KiB  ·  {DateTimeOffset.FromUnixTimeSeconds(UpdatedAt).LocalDateTime:g}";
+    public string Display => $"{Name}  ·  {Details}";
 }
 public sealed record CloudDownload(CloudPlanInfo Metadata, string Payload);
 public sealed record CloudPlanList(List<CloudPlanInfo> Plans);
@@ -35,8 +35,9 @@ public sealed class CloudClient : IDisposable
     public CloudSession? Session { get; private set; }
     internal CloudClient(HttpClient http, CloudSession? session, Action<CloudSession>? save = null, Action? clear = null)
     { _http = http; Session = session; _save = save ?? (_ => { }); _clear = clear ?? (() => { }); }
-    public CloudClient() : this(new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })
-        { BaseAddress = new Uri(Endpoint), Timeout = TimeSpan.FromSeconds(40) }, CloudSessionStore.Load(), CloudSessionStore.Save, CloudSessionStore.Clear) { }
+    public CloudClient() : this(new CloudAccountStore()) { }
+    public CloudClient(CloudAccountStore account) : this(new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })
+        { BaseAddress = new Uri(Endpoint), Timeout = TimeSpan.FromSeconds(40) }, account.AutoSession, account.SaveSession, account.InvalidateSession) { }
 
     public async Task Login(string username, string password, bool register, CancellationToken ct)
     {
@@ -98,33 +99,4 @@ public sealed class CloudClient : IDisposable
         return JsonSerializer.Deserialize<T>(text, Json) ?? throw new InvalidDataException("云端响应为空。");
     }
     public void Dispose() => _http.Dispose();
-}
-
-internal static class CloudSessionStore
-{
-    // Per-Windows-user, outside portable plan/settings directories. Never store the password.
-    private static readonly string PathName = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MacroPilot", "cloud-session.bin");
-    internal static CloudSession? Load()
-    {
-        if (!File.Exists(PathName)) return null;
-        try
-        {
-            var value = ProtectedData.Unprotect(File.ReadAllBytes(PathName), null, DataProtectionScope.CurrentUser);
-            var session = JsonSerializer.Deserialize<CloudSession>(value);
-            return session != null && session.Expires > DateTimeOffset.UtcNow.ToUnixTimeSeconds() ? session : null;
-        }
-        catch (CryptographicException) { return null; }
-        catch (IOException) { return null; }
-        catch (UnauthorizedAccessException) { return null; }
-        catch (JsonException) { return null; }
-    }
-    internal static void Save(CloudSession session)
-    {
-        Directory.CreateDirectory(Path.GetDirectoryName(PathName)!);
-        byte[] bytes = ProtectedData.Protect(JsonSerializer.SerializeToUtf8Bytes(session), null, DataProtectionScope.CurrentUser);
-        string temp = PathName + "." + Guid.NewGuid().ToString("N");
-        try { File.WriteAllBytes(temp, bytes); File.Move(temp, PathName, true); }
-        finally { if (File.Exists(temp)) File.Delete(temp); }
-    }
-    internal static void Clear() { if (File.Exists(PathName)) File.Delete(PathName); }
 }

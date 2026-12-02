@@ -14,12 +14,13 @@ public partial class MainWindow
         { ShowToast("请在方案停止后管理云端方案。"); return; }
         if (!EnsureCurrentPlanClean()) return;
         var window = new CloudWindow(new List<MacroPlan>(_plans), _plan) { Owner = this };
-        if (window.ShowDialog() == true && window.Downloaded is { } downloaded)
+        window.ShowDialog();
+        if (window.Downloaded.Count > 0)
         {
             // Same as file import: add a separate unsaved copy, with undo and explicit local save.
-            AddPlansUnsaved(new List<MacroPlan> { downloaded });
+            AddPlansUnsaved(window.Downloaded);
             SetNav(NavPlans, PagePlans);
-            ShowToast("已下载为本地副本，请检查屏幕与目标窗口配置后保存。原方案未被覆盖。");
+            ShowToast($"已导入 {window.Downloaded.Count} 个本地副本，请检查屏幕与目标窗口配置后保存。原方案未被覆盖。");
         }
     }
 }

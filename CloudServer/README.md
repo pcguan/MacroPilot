@@ -44,7 +44,7 @@ location ^~ /macropilot/api/ {
 - `DELETE /plans/{id}`：携带已读取版本，不影响其他设备本地副本。
 - `GET /health`：无用户信息的健康检查。
 
-除注册、登录、健康检查外均要求 `Authorization: Bearer <token>`。不使用 Cookie，不开放跨域，不记录请求正文或 Authorization。客户端登录令牌通过 DPAPI 按 Windows 用户加密；用户名和密码不会写入方案。
+除注册、登录、健康检查外均要求 `Authorization: Bearer <token>`。不使用 Cookie，不开放跨域，不记录请求正文或 Authorization。客户端登录令牌和用户主动选择保存的密码通过 DPAPI 按 Windows 用户加密；用户名和密码不会写入方案。自动登录仅由客户端在打开云端窗口时执行，服务端接口不变。
 
 ## 备份与恢复
 
