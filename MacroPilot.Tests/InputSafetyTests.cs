@@ -154,8 +154,11 @@ public sealed class InputSafetyTests
         int paused = 0, presses = 0;
         var context = new InputExecutionContext(ct => { if (Volatile.Read(ref paused) != 0) resume.Wait(ct); },
             (_, _) => { }, () => Volatile.Read(ref paused) != 0);
-        var task = Task.Run(() => InputExecutionContext.Hold(60_000,
-            () => { Interlocked.Increment(ref presses); entered.Set(); }, () => released.Set(), context, cancel.Token));
+        // The test blocks on entered/released; use a dedicated worker so parallel test pool
+        // starvation cannot exhaust the startup deadline before Hold has even begun.
+        var task = Task.Factory.StartNew(() => InputExecutionContext.Hold(60_000,
+            () => { Interlocked.Increment(ref presses); entered.Set(); }, () => released.Set(), context, cancel.Token),
+            CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
         try
         {
             Assert.True(entered.Wait(2000));

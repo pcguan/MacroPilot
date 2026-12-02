@@ -1,0 +1,28 @@
+services:
+  macropilot-cloud:
+    build:
+      context: .
+      network: host
+    image: macropilot-cloud:0.6.26
+    container_name: macropilot-cloud
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:18726:8080"
+    volumes:
+      - ./data:/data
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m,mode=1777
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 512m
+    cpus: 2
+    pids_limit: 64
+    logging:
+      driver: json-file
+      options: {max-size: "5m", max-file: "3"}
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3

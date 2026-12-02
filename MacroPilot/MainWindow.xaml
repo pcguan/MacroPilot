@@ -51,6 +51,12 @@
           <TextBlock Text="运行" VerticalAlignment="Center" />
         </StackPanel>
       </Button>
+      <Button Style="{StaticResource NavItem}" Click="Cloud_Click" ToolTip="可选的账户登录与手动云端同步">
+        <StackPanel Orientation="Horizontal">
+          <TextBlock Style="{StaticResource NavGlyph}" Text="&#xE753;"/>
+          <TextBlock Text="账户与云端" VerticalAlignment="Center"/>
+        </StackPanel>
+      </Button>
     </StackPanel>
 
     <Grid Grid.Row="1" Grid.Column="1" Margin="6,18,18,18">

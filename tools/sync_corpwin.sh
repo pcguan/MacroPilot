@@ -17,6 +17,7 @@ tar -cf - -C "$SRC" \
     --exclude=AGENTS.md --exclude=AGENTS.local.md \
     --exclude=CLAUDE.md --exclude=CLAUDE.local.md --exclude=MEMORY.md \
     --exclude=.dart_tool --exclude=windows --exclude=stage_payload \
+    --exclude=__pycache__ --exclude=.venv --exclude=CloudServer/data \
     --exclude=archive.7z --exclude=payload . | tar -xf - -C "$STAGE"
 
 # 本地打包及关键文件检查全部成功后，才允许清理远端或传输。
