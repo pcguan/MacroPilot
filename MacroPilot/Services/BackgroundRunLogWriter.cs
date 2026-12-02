@@ -18,16 +18,16 @@ public sealed class BackgroundRunLogWriter : IDisposable
 {
     private readonly record struct Pending(string Directory, RunLogRecord Record);
     private readonly object _gate = new();
-    private readonly Queue<Pending> _pending = new();
+    private readonly PriorityLogBuffer<Pending> _pending;
     private readonly AutoResetEvent _wake = new(false);
     private readonly Thread _thread;
-    private readonly int _capacity, _characterCapacity;
+
     private readonly Action<string, IReadOnlyList<RunLogRecord>> _sink;
     private readonly RotatingLogSink? _fileSink;
     private readonly TaskCompletionSource _completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    private int _characters;
     private bool _accepting = true, _completed;
     private long _dropped, _unreportedDropped, _unreportedErrors, _failed;
+    private long _droppedErrors, _writtenErrors, _failedErrors;
     private string? _overflowDirectory;
     private string? _lastError;
 
@@ -39,7 +39,7 @@ public sealed class BackgroundRunLogWriter : IDisposable
         if (characterCapacity < 512) throw new ArgumentOutOfRangeException(nameof(characterCapacity));
         if (maxFileBytes < 512) throw new ArgumentOutOfRangeException(nameof(maxFileBytes));
         if (retainedFiles < 1) throw new ArgumentOutOfRangeException(nameof(retainedFiles));
-        _capacity = capacity; _characterCapacity = characterCapacity;
+        _pending = new(capacity, characterCapacity, static p => p.Record, Drop);
         if (sink == null)
         {
             _fileSink = new RotatingLogSink(maxFileBytes, retainedFiles);
@@ -51,8 +51,11 @@ public sealed class BackgroundRunLogWriter : IDisposable
     }
 
     public int PendingCount { get { lock (_gate) return _pending.Count; } }
-    public int PendingCharacters { get { lock (_gate) return _characters; } }
+    public int PendingCharacters { get { lock (_gate) return _pending.Characters; } }
     public long DroppedTotal { get { lock (_gate) return _dropped; } }
+    public long DroppedErrorsTotal { get { lock (_gate) return _droppedErrors; } }
+    public long WrittenErrorsTotal => Interlocked.Read(ref _writtenErrors);
+    public long FailedErrorsTotal => Interlocked.Read(ref _failedErrors);
     public long FailedRecordsTotal => Interlocked.Read(ref _failed);
     public string? LastError => Volatile.Read(ref _lastError);
     public Task Completion => _completion.Task;
@@ -65,20 +68,7 @@ public sealed class BackgroundRunLogWriter : IDisposable
         {
             if (!_accepting) return;
             bool needsWake = _pending.Count == 0 && _unreportedDropped == 0;
-            if (record.CharacterCount > _characterCapacity)
-            {
-                Drop(new Pending(directory, record));
-                if (needsWake) _wake.Set();
-                return;
-            }
-            while (_pending.Count >= _capacity || _characters + record.CharacterCount > _characterCapacity)
-            {
-                var old = _pending.Dequeue();
-                _characters -= old.Record.CharacterCount;
-                Drop(old);
-            }
             _pending.Enqueue(new Pending(directory, record));
-            _characters += record.CharacterCount;
             if (needsWake) _wake.Set();
         }
     }
@@ -86,7 +76,7 @@ public sealed class BackgroundRunLogWriter : IDisposable
     private void Drop(Pending item)
     {
         _dropped++; _unreportedDropped++;
-        if (item.Record.IsError) _unreportedErrors++;
+        if (item.Record.IsError) { _unreportedErrors++; _droppedErrors++; }
         _overflowDirectory ??= item.Directory;
     }
 
@@ -110,16 +100,21 @@ public sealed class BackgroundRunLogWriter : IDisposable
                     while (batch.Count < 128 && _pending.TryPeek(out var item) &&
                         string.Equals(directory, item.Directory, StringComparison.OrdinalIgnoreCase))
                     {
-                        _pending.Dequeue(); _characters -= item.Record.CharacterCount;
+                        _pending.Dequeue();
                         batch.Add(item.Record);
                     }
                     if (batch.Count == 0 && !_accepting && _pending.Count == 0) break;
                 }
                 if (batch.Count == 0) { _wake.WaitOne(); continue; }
-                try { _sink(directory!, batch); }
+                try
+                {
+                    _sink(directory!, RunLogRecord.Compact(batch));
+                    Interlocked.Add(ref _writtenErrors, batch.Count(record => record.IsError));
+                }
                 catch (Exception ex)
                 {
                     Interlocked.Add(ref _failed, batch.Count);
+                    Interlocked.Add(ref _failedErrors, batch.Count(record => record.IsError));
                     Volatile.Write(ref _lastError, "日志写入失败：" + RunLogRecord.Limit(ex.Message, 512));
                     // Back off on a failing volume. This thread owns no engine/UI resources; queue
                     // capacity still bounds memory while producers continue at their normal speed.
@@ -154,6 +149,8 @@ public sealed class BackgroundRunLogWriter : IDisposable
         private readonly long _maxBytes;
         private readonly int _retained;
         private FileStream? _stream;
+        private StreamWriter? _text;
+        private long _bytes;
         private string? _directory, _day, _path;
         private int _index;
         // Legacy daily logs predate this retention policy and may contain valuable history.
@@ -172,18 +169,18 @@ public sealed class BackgroundRunLogWriter : IDisposable
                     string day = record.Timestamp.ToString("yyyyMMdd");
                     if (_stream == null || !string.Equals(directory, _directory, StringComparison.OrdinalIgnoreCase) || day != _day)
                         Open(directory, day);
-                    byte[] line = Utf8.GetBytes(record.ToDiskLine() + Environment.NewLine);
-                    // A custom very small file budget still bounds one exceptionally long record.
-                    if (line.Length > _maxBytes)
+                    string line = record.ToDiskLine();
+                    if (Utf8.GetByteCount(line) + Environment.NewLine.Length > _maxBytes)
                     {
-                        string shortened = record.ToDiskLine();
-                        while (Utf8.GetByteCount(shortened) + 32 > _maxBytes) shortened = shortened[..(shortened.Length / 2)];
-                        line = Utf8.GetBytes(shortened + "…（内容已截断）" + Environment.NewLine);
+                        while (Utf8.GetByteCount(line) + 32 > _maxBytes) line = line[..(line.Length / 2)];
+                        line += "…（内容已截断）";
                     }
-                    if (_stream!.Length + line.Length > _maxBytes) Rotate();
-                    _stream!.Write(line);
+                    int bytes = Utf8.GetByteCount(line) + Environment.NewLine.Length;
+                    if (_bytes + bytes > _maxBytes) Rotate();
+                    _text!.WriteLine(line);
+                    _bytes += bytes;
                 }
-                _stream?.Flush();
+                _text?.Flush();
             }
             catch
             {
@@ -210,10 +207,12 @@ public sealed class BackgroundRunLogWriter : IDisposable
         {
             _path = Path.Combine(_directory!, $"run-{_day}-{_index:D3}.log");
             _stream = new FileStream(_path, FileMode.Append, FileAccess.Write, FileShare.Read | FileShare.Delete);
+            _bytes = _stream.Length;
+            _text = new StreamWriter(_stream, Utf8, 4096, leaveOpen: true);
         }
         private void Rotate()
         {
-            _stream?.Dispose(); _stream = null;
+            Dispose();
             _index++;
             OpenCurrent();
             Prune();
@@ -231,6 +230,10 @@ public sealed class BackgroundRunLogWriter : IDisposable
                 file.Delete(); excess--;
             }
         }
-        public void Dispose() { _stream?.Dispose(); _stream = null; }
+        public void Dispose()
+        {
+            try { _text?.Dispose(); }
+            finally { _text = null; _stream?.Dispose(); _stream = null; }
+        }
     }
 }

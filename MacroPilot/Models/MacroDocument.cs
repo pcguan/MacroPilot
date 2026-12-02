@@ -19,6 +19,7 @@ public sealed class MacroDocument
     // 存的是"核数"而不是"留几个核"：换机器后核数变了，0（全部）永远正确，具体数值则由 UI 按本机核数夹取。
     public int MatchMaxCores { get; set; }
     public bool RunAsAdmin { get; set; }
+    public RunLogDetail RunLogDetail { get; set; } = RunLogDetail.Detailed;
     // 自动更新：启动时立即检查新版并直接更新；关闭则不做启动检查，仅靠 30s 轮询在状态栏提醒。
     public bool AutoUpdate { get; set; }
     // 方案结束后是否把本体自动激活到前台（默认是）。关则结束后仍停在后台，等用户手动点亮。

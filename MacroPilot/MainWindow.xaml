@@ -341,6 +341,15 @@
               </StackPanel>
             </Border>
 
+            <Border Style="{StaticResource SettingCard}">
+              <DockPanel>
+                <ComboBox Name="LogDetailCombo" DockPanel.Dock="Right" Width="150" SelectionChanged="LogDetail_Changed" ToolTip="下次运行生效；关键事件模式仍保留警告、错误和结束信息，进度照常更新">
+                  <ComboBoxItem Content="详细日志"/><ComboBoxItem Content="关键事件"/>
+                </ComboBox>
+                <TextBlock Style="{StaticResource SettingTitle}" Text="运行日志" VerticalAlignment="Center"/>
+              </DockPanel>
+            </Border>
+
             <!-- 数据文件夹 -->
             <Border Style="{StaticResource SettingCard}">
               <StackPanel>

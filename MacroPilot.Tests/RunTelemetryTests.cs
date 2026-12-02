@@ -60,8 +60,8 @@ public class RunTelemetryTests
         var logs = telemetry.DrainLogs(3);
         Assert.Equal(3, logs.Count);
         Assert.Equal("Summary", logs[0].StatusKind);
-        Assert.Contains("98", logs[0].Body); Assert.Contains("错误 1", logs[0].Body);
-        Assert.Equal(new[] { "98", "99" }, logs.Skip(1).Select(row => row.Body));
+        Assert.Contains("98", logs[0].Body); Assert.Contains("错误 0", logs[0].Body);
+        Assert.Equal(new[] { "0", "99" }, logs.Skip(1).Select(row => row.Body));
         Assert.Equal(98, telemetry.UiDroppedTotal);
         Assert.Equal(0, telemetry.PendingCount); Assert.Equal(0, telemetry.PendingCharacters);
         Assert.Empty(telemetry.DrainLogs());

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 using System.Threading;
 using MacroPilot.Models;
 
@@ -21,6 +22,7 @@ public sealed record RunLogRecord
     public string StatusKind { get; init; } = "None";
     public int CharacterCount => Body.Length + Level.Length + Status.Length + StatusKind.Length + 64;
     public bool IsError => Level == "Error" || StatusKind == "Fail";
+    public bool IsImportant => IsError || Level == "Warning" || StatusKind == "Stopped";
 
     public static RunLogRecord Row(string level, string body) => new()
     {
@@ -38,6 +40,29 @@ public sealed record RunLogRecord
     internal static RunLogRecord Omitted(string destination, long count, long errors) => Row("Warning",
         $"{destination}处理速度不足，已汇总省略 {count} 条旧日志（其中错误 {errors} 条）；当前动作状态独立更新。")
         with { StatusKind = "Summary" };
+
+    /// <summary>Fold only consecutive ordinary messages in a consumed batch. Action/error identities stay intact.</summary>
+    internal static IReadOnlyList<RunLogRecord> Compact(IReadOnlyList<RunLogRecord> rows)
+    {
+        static bool Same(RunLogRecord a, RunLogRecord b) => !a.IsImportant && !b.IsImportant &&
+            a.StatusKind == "None" && b.StatusKind == "None" && a.Level == b.Level && a.Body == b.Body;
+        bool needed = false;
+        for (int i = 1; i < rows.Count; i++) if (Same(rows[i - 1], rows[i])) { needed = true; break; }
+        if (!needed) return rows;
+        var result = new List<RunLogRecord>(rows.Count);
+        for (int i = 0; i < rows.Count;)
+        {
+            var first = rows[i]; int end = i + 1;
+            while (end < rows.Count && Same(first, rows[end])) end++;
+            result.Add(end == i + 1 ? first : first with
+            {
+                Body = Limit($"[重复 {end - i} 次；末次 {rows[end - 1].Time}] {first.Body}", MaxBodyLength),
+                QueuedAt = rows[end - 1].QueuedAt
+            });
+            i = end;
+        }
+        return result;
+    }
 }
 
 /// <summary>One consistent snapshot; producers never enqueue progress or highlight updates.</summary>
@@ -52,15 +77,14 @@ public readonly record struct RunUiState(long Revision, double? ProgressPercent,
 public sealed class RunTelemetry
 {
     private readonly object _gate = new();
-    private readonly LinkedList<RunLogRecord> _pending = new();
-    private readonly Dictionary<long, LinkedListNode<RunLogRecord>> _byId = new();
+    private readonly PriorityLogBuffer<RunLogRecord> _pending;
     private readonly Stack<RunLogRecord> _actions = new();
     private readonly BackgroundRunLogWriter? _writer;
     private readonly string? _directory;
-    private readonly int _capacity, _characterCapacity;
-    private int _characters;
+
     private long _overflowActions;
     private long _dropped, _unreportedDropped, _unreportedErrors;
+    private long _droppedErrors;
     private RunUiState _state = new(0, null, "", null, "", false, null);
     public const int MaximumOpenActions = 64;
 
@@ -70,13 +94,14 @@ public sealed class RunTelemetry
         if (uiCapacity < 2) throw new ArgumentOutOfRangeException(nameof(uiCapacity));
         if (uiCharacterCapacity < 512) throw new ArgumentOutOfRangeException(nameof(uiCharacterCapacity));
         _writer = writer; _directory = directory;
-        _capacity = uiCapacity; _characterCapacity = uiCharacterCapacity;
+        _pending = new(uiCapacity, uiCharacterCapacity, static r => r, CountDrop, coalesce: true);
     }
 
     public int PendingCount { get { lock (_gate) return _pending.Count; } }
     public int PendingLogCount => PendingCount;
-    public int PendingCharacters { get { lock (_gate) return _characters; } }
+    public int PendingCharacters { get { lock (_gate) return _pending.Characters; } }
     public long UiDroppedTotal { get { lock (_gate) return _dropped; } }
+    public long UiDroppedErrorsTotal { get { lock (_gate) return _droppedErrors; } }
     public RunUiState ReadState() { lock (_gate) return _state; }
     public bool IsActionActive(long id)
     {
@@ -96,7 +121,7 @@ public sealed class RunTelemetry
 
     public void BeginAction(string body)
     {
-        var record = RunLogRecord.Row("Info", body) with { Status = "执行中", StatusKind = "Running" };
+        var record = new RunLogRecord { Body = RunLogRecord.Limit(body, RunLogRecord.MaxBodyLength), Status = "执行中", StatusKind = "Running" };
         lock (_gate)
         {
             // Keep an independent hard limit for malformed event sources, so a missing End cannot
@@ -175,34 +200,14 @@ public sealed class RunTelemetry
         if (_writer != null && _directory != null) _writer.Enqueue(_directory, record);
     }
 
-    // Caller owns _gate. End updates coalesce an unconsumed Begin in O(1).
-    private void Enqueue(RunLogRecord record)
-    {
-        if (_byId.Remove(record.Id, out var previous))
-        {
-            _characters -= previous.Value.CharacterCount;
-            _pending.Remove(previous);
-        }
-        if (record.CharacterCount > _characterCapacity) { CountDrop(record); return; }
-        while (_pending.Count >= _capacity || _characters + record.CharacterCount > _characterCapacity)
-            RemoveFirst(countDrop: true);
-        _byId[record.Id] = _pending.AddLast(record);
-        _characters += record.CharacterCount;
-    }
+    // Caller owns _gate. Coalescing keeps action identity; important failures outlive ordinary floods.
+    private void Enqueue(RunLogRecord record) => _pending.Enqueue(record);
 
     private void CountDrop(RunLogRecord record)
     {
         _dropped++; _unreportedDropped++;
-        if (record.IsError) _unreportedErrors++;
+        if (record.IsError) { _unreportedErrors++; _droppedErrors++; }
     }
-    private RunLogRecord RemoveFirst(bool countDrop)
-    {
-        var record = _pending.First!.Value;
-        _pending.RemoveFirst(); _byId.Remove(record.Id); _characters -= record.CharacterCount;
-        if (countDrop) CountDrop(record);
-        return record;
-    }
-
     /// <summary>
     /// A frame receives at most maxCount recent records, including an explicit omission summary.
     /// Excess history is never replayed for seconds after the engine has moved on. Disk is unaffected.
@@ -212,16 +217,15 @@ public sealed class RunTelemetry
         if (maxCount < 2) throw new ArgumentOutOfRangeException(nameof(maxCount));
         lock (_gate)
         {
-            while (_pending.Count > maxCount - (_unreportedDropped > 0 ? 1 : 0))
-                RemoveFirst(countDrop: true);
+            _pending.TrimTo(maxCount - (_unreportedDropped > 0 || _pending.Count > maxCount ? 1 : 0));
             var result = new List<RunLogRecord>(Math.Min(maxCount, _pending.Count + 1));
             if (_unreportedDropped > 0)
             {
                 result.Add(RunLogRecord.Omitted("界面日志", _unreportedDropped, _unreportedErrors));
                 _unreportedDropped = _unreportedErrors = 0;
             }
-            while (_pending.Count > 0) result.Add(RemoveFirst(countDrop: false));
-            return result;
+            while (_pending.Count > 0) result.Add(_pending.Dequeue());
+            return RunLogRecord.Compact(result);
         }
     }
 
@@ -229,8 +233,22 @@ public sealed class RunTelemetry
     {
         lock (_gate)
         {
-            _pending.Clear(); _byId.Clear(); _characters = 0;
+            _pending.Clear();
             _unreportedDropped = _unreportedErrors = 0;
         }
+    }
+
+    /// <summary>Refresh a stale UI batch without blindly discarding its already-delivered errors.</summary>
+    public void RefreshPendingLogs(Queue<RunLogRecord> pending, int maxCount = 64)
+    {
+        if (maxCount < 4) throw new ArgumentOutOfRangeException(nameof(maxCount));
+        var kept = pending.Where(row => row.IsImportant).TakeLast(maxCount - 3).ToArray();
+        int dropped = pending.Count - kept.Length;
+        int errors = pending.Count(row => row.IsError) - kept.Count(row => row.IsError);
+        lock (_gate) { _dropped += dropped; _droppedErrors += errors; }
+        pending.Clear();
+        if (dropped > 0) pending.Enqueue(RunLogRecord.Omitted("界面日志", dropped, errors));
+        foreach (var row in kept) pending.Enqueue(row);
+        foreach (var row in DrainLogs(maxCount - pending.Count)) pending.Enqueue(row);
     }
 }

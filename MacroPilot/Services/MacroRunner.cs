@@ -34,6 +34,14 @@ public sealed class MacroRunner
     private bool _pauseOnFail = true;   // 方案配置：动作失败立即暂停（有「运行失败后」监听的动作除外）
 
     public event Action<MacroStep, bool>? StepStateChanged;  // (step, isExecuting)
+    public RunLogDetail LogDetail { get; set; } = RunLogDetail.Detailed;
+    private RunLogDetail _activeLogDetail;
+    internal bool WantsLog(string level) => Log != null && (_activeLogDetail == RunLogDetail.Detailed || level is "Warning" or "Error");
+    private bool WantsActionBody => _activeLogDetail == RunLogDetail.Detailed && ActBegin != null;
+    private void EmitLog(string level, string text) { if (WantsLog(level)) Log?.Invoke(level, text); }
+    private void EmitLog(string level, [System.Runtime.CompilerServices.InterpolatedStringHandlerArgument("", "level")] ref RunLogMessage text)
+    { if (text.Enabled) { string message = text.GetText(); Log?.Invoke(level, message); } }
+
     public event Action<string, string>? Log;                // (level, message) 普通日志行
     public event Action<string>? ActBegin;                   // 开始一条动作日志行（状态=执行中）
     public event Action<string, string>? ActEnd;             // 结束动作日志行 (状态文字, 状态种类)
@@ -53,6 +61,7 @@ public sealed class MacroRunner
         _clock.Restart();
         _jitterMs = Math.Max(0, jitterMs);
         _pauseOnFail = plan.PauseOnFail;
+        _activeLogDetail = LogDetail == RunLogDetail.Important ? RunLogDetail.Important : RunLogDetail.Detailed;
         var ct = _cts.Token;
         _running = true; // 后台第一条动作也可立即暂停，不依赖 Task.Run 返回赋值的时序。
         _task = Task.Run(() =>
@@ -84,12 +93,12 @@ public sealed class MacroRunner
                     {
                         if (planWaitMax > 0 && planWaited >= planWaitMax)
                         {
-                            Log?.Invoke("Warning", $"方案运行条件重复检查 {planWaited} 次仍未满足，结束运行。");
+                            EmitLog("Warning", $"方案运行条件重复检查 {planWaited} 次仍未满足，结束运行。");
                             break;
                         }
                         if (!WaitWithinBudget(planWaitMs, planWaitTimeout, planWaitStarted, ct))
                         {
-                            Log?.Invoke("Warning", $"方案运行条件重复检查已超过 {planWaitTimeout} 毫秒仍未满足，结束运行。");
+                            EmitLog("Warning", $"方案运行条件重复检查已超过 {planWaitTimeout} 毫秒仍未满足，结束运行。");
                             break;
                         }
                         planWaited++;
@@ -99,16 +108,16 @@ public sealed class MacroRunner
                         if (!waitingWindow)
                         {
                             waitingWindow = true; planWaitStarted = _clock.ElapsedMilliseconds;
-                            Log?.Invoke("Warning", $"⏸ 方案运行条件未满足（{planCond}），{RetryDesc(planWaitMs, planWaitMax, planWaitTimeout)}…");
+                            EmitLog("Warning", $"⏸ 方案运行条件未满足（{planCond}），{RetryDesc(planWaitMs, planWaitMax, planWaitTimeout)}…");
                             Progress?.Invoke(0, "等待运行条件…");
                         }
                         continue;
                     }
-                    if (waitingWindow) { waitingWindow = false; planWaited = 0; Log?.Invoke("Info", $"▶ 运行条件已满足（{planCond}），开始执行。"); }
-                    else if (RunCondition.Has(plan)) Log?.Invoke("Info", $"方案运行条件满足（{planCond}）。");
+                    if (waitingWindow) { waitingWindow = false; planWaited = 0; EmitLog("Info", $"▶ 运行条件已满足（{planCond}），开始执行。"); }
+                    else if (RunCondition.Has(plan)) EmitLog("Info", $"方案运行条件满足（{planCond}）。");
                     _lap = laps + 1;
                     PlanLoopChanged?.Invoke($"第 {_lap}{LoopTot(_planLoops)} 轮");
-                    Log?.Invoke("Info", $"— 第 {_lap}{LoopTot(_planLoops)} 轮 —");
+                    EmitLog("Info", $"— 第 {_lap}{LoopTot(_planLoops)} 轮 —");
                     RunTop(plan.Steps, ct);
                     laps++;
                     if (plan.LoopCount != 0 && laps >= plan.LoopCount) break;
@@ -118,8 +127,8 @@ public sealed class MacroRunner
                 if (ct.IsCancellationRequested) reason = "Stopped";
             }
             catch (OperationCanceledException) { reason = "Stopped"; }
-            catch (InputSafetyException ex) { reason = "Stopped"; Log?.Invoke("Warning", $"输入安全停止：{ex.Message}"); }
-            catch (Exception ex) { reason = "Error"; Log?.Invoke("Error", $"执行异常：{ex.Message}"); }
+            catch (InputSafetyException ex) { reason = "Stopped"; EmitLog("Warning", $"输入安全停止：{ex.Message}"); }
+            catch (Exception ex) { reason = "Error"; EmitLog("Error", $"执行异常：{ex.Message}"); }
             finally
             {
                 PreciseTimer.EndHighResolution();
@@ -145,7 +154,7 @@ public sealed class MacroRunner
     {
         if (!IsRunning || IsPaused) return;
         IsPaused = true; _clock.Pause(); _gate.Reset(); PausedChanged?.Invoke(true);
-        Log?.Invoke("Warning", "已暂停");
+        EmitLog("Warning", "已暂停");
     }
 
     public void Resume()
@@ -173,14 +182,20 @@ public sealed class MacroRunner
 
     // 动作级状态文本：动作 i/总 (· 子 k/n) (· 组循环 i/n) (· 循环 i/n) (· 等待 Xs / Ys)。
     // 方案级"第 N/总 轮"不在这里——它经 PlanLoopChanged 事件显示在方案名后面（层次分开）。
+    private (int Step, int Total, ProgressContext Context)? _statusKey;
+    private string _statusBase = "";
     private string StatusLine(double waitElapsedMs = -1, double waitTotalMs = -1)
     {
-        string s = $"动作 {_si}/{_total}";
-        if (_cn > 0) s += $" · 子 {_ci}/{_cn}";
-        if (_cn > 0 && _grpLoopTotal != 1) s += $" · 组循环 {_grpLoop}{LoopTot(_grpLoopTotal)}";
-        if (_stepLoopTotal != 1) s += $" · 循环 {_stepLoop}{LoopTot(_stepLoopTotal)}";
-        if (waitTotalMs >= 0) s += $" · 等待 {waitElapsedMs / 1000.0:0.0}s / {waitTotalMs / 1000.0:0.0}s";
-        return s;
+        var key = (_si, _total, CaptureProgressContext());
+        if (_statusKey != key)
+        {
+            string text = $"动作 {_si}/{_total}";
+            if (_cn > 0) text += $" · 子 {_ci}/{_cn}";
+            if (_cn > 0 && _grpLoopTotal != 1) text += $" · 组循环 {_grpLoop}{LoopTot(_grpLoopTotal)}";
+            if (_stepLoopTotal != 1) text += $" · 循环 {_stepLoop}{LoopTot(_stepLoopTotal)}";
+            _statusBase = text; _statusKey = key;
+        }
+        return waitTotalMs >= 0 ? _statusBase + $" · 等待 {waitElapsedMs / 1000.0:0.0}s / {waitTotalMs / 1000.0:0.0}s" : _statusBase;
     }
     // 重复检查的参数描述（日志用）：间隔 0 说明是"立刻重判"，两个上限都可能为 0（不限）。
     private static string RetryDesc(int intervalMs, int max, int timeoutMs)
@@ -270,10 +285,10 @@ public sealed class MacroRunner
             Gate(ct);
             var step = steps[i];
             _si = i + 1; _ci = 0; _cn = 0;
-            string prefix = $"[{i + 1}/{steps.Count}] ";
+            string prefix = WantsActionBody || WantsLog("Info") ? $"[{i + 1}/{steps.Count}] " : "";
             if (step.Disabled)   // 已禁用：整步跳过（含组合/嵌套组合），既不执行也不触发其跳转
             {
-                Log?.Invoke("Info", prefix + $"{step.Display}（已禁用，跳过）");
+                EmitLog("Info", $"{prefix}{step.Display}（已禁用，跳过）");
                 i++; continue;
             }
             // 先亮起来再判条件：条件的"重复检查"可能等很久，此时界面上必须能看出卡在哪一步
@@ -285,21 +300,21 @@ public sealed class MacroRunner
                 {
                     if (!GateHooks(step, out var conditionText, ct))
                     {
-                        Log?.Invoke("Info", prefix + $"{step.Display}，条件不满足，已跳过（{conditionText}）");
+                        EmitLog("Info", $"{prefix}{step.Display}，条件不满足，已跳过（{conditionText}）");
                         StepStateChanged?.Invoke(step, false);
                         CompleteHook(step, ct);   // 条件跳过也算一次"结束"
                     }
                     else
                     {
-                        Log?.Invoke("Info", prefix + $"组合（{step.Children.Count} 个动作）");
+                        EmitLog("Info", $"{prefix}组合（{step.Children.Count} 个动作）");
                         RunGroup(step, ct);
-                        Log?.Invoke("Success", prefix + "组合执行完成");
+                        EmitLog("Success", $"{prefix}组合执行完成");
                     }
                 });
             }
             else
             {
-                RunLeaf(step, prefix + step.Display, ct);
+                RunLeaf(step, WantsActionBody ? prefix + step.Display : "", ct);
             }
 
             // 消费跳转：Jump = goto，执行到就跳（顶层 / 组合内 / 监听里执行都会上报）。
@@ -351,7 +366,7 @@ public sealed class MacroRunner
 
     private void RunGroupCore(MacroStep group, CancellationToken ct, int depth)
     {
-        string indent = new string(' ', 4 * (depth + 1));   // 逐层缩进：嵌套子组合的子动作日志层级正确，不再只有一层
+        string indent = WantsActionBody || WantsLog("Info") ? new string(' ', 4 * (depth + 1)) : "";   // 逐层缩进：嵌套子组合的子动作日志层级正确，不再只有一层
         RunHook(group.PreRunAction, "运行前", ct);          // 组合整体开跑前（不随组合自身循环重复）
         long loops = 0;
         while (!ct.IsCancellationRequested)
@@ -365,24 +380,24 @@ public sealed class MacroRunner
                     _ci = k + 1; _cn = group.Children.Count;
                     _grpLoop = loops + 1; _grpLoopTotal = group.LoopCount;   // 组合自身循环上下文（每子动作前重置，防嵌套组合覆盖）
                     var child = group.Children[k];
-                    if (child.Disabled) { Log?.Invoke("Info", $"{indent}└ 子 {k + 1}/{group.Children.Count}：{child.Display}（已禁用，跳过）"); continue; }
+                    if (child.Disabled) { EmitLog("Info", $"{indent}└ 子 {k + 1}/{group.Children.Count}：{child.Display}（已禁用，跳过）"); continue; }
                     if (child.IsGroup)   // 嵌套子组合：递归执行，其自身的循环/监听/运行条件都照常生效
                     {
                         RepeatCycle(child, ct, () =>
                         {
                             if (GateHooks(child, out var reason, ct))
                             {
-                                Log?.Invoke("Info", $"{indent}└ 子 {k + 1}/{group.Children.Count}：组合（{child.Children.Count} 个动作）");
+                                EmitLog("Info", $"{indent}└ 子 {k + 1}/{group.Children.Count}：组合（{child.Children.Count} 个动作）");
                                 RunGroup(child, ct, depth + 1);
                             }
                             else
                             {
-                                Log?.Invoke("Info", $"{indent}└ 子 {k + 1}/{group.Children.Count}：组合条件不满足，已跳过（{reason}）");
+                                EmitLog("Info", $"{indent}└ 子 {k + 1}/{group.Children.Count}：组合条件不满足，已跳过（{reason}）");
                                 CompleteHook(child, ct);   // 条件跳过也算一次"结束"
                             }
                         });
                     }
-                    else RunLeaf(child, $"{indent}└ 子 {k + 1}/{group.Children.Count}：{child.Display}", ct);
+                    else RunLeaf(child, WantsActionBody ? $"{indent}└ 子 {k + 1}/{group.Children.Count}：{child.Display}" : "", ct);
                 }
             }
             finally { StepStateChanged?.Invoke(group, false); _ci = 0; _cn = 0; }
@@ -459,7 +474,7 @@ public sealed class MacroRunner
         int interval = Math.Max(0, step.RepeatDelayMs);
         int max = Math.Max(0, step.UntilMaxCount);
         int timeout = Math.Max(0, step.UntilTimeoutMs);
-        Log?.Invoke("Info", $"重复执行，直到停止条件满足（{RetryDesc(interval, max, timeout)}）…");
+        EmitLog("Info", $"重复执行，直到停止条件满足（{RetryDesc(interval, max, timeout)}）…");
         double started = _clock.ElapsedMilliseconds;
         // 日志节流与重复检查同款：间隔很小（尤其 0）时每趟都记会灌满 UI 线程。
         bool verboseLog = interval >= 200;
@@ -470,7 +485,7 @@ public sealed class MacroRunner
             Gate(ct);
             if (done > 0 && timeout > 0 && _clock.ElapsedMilliseconds - started >= timeout)
             {
-                Log?.Invoke("Warning", $"已执行 {done} 趟仍未满足停止条件（已达 {timeout} 毫秒时限），结束重复。");
+                EmitLog("Warning", $"已执行 {done} 趟仍未满足停止条件（已达 {timeout} 毫秒时限），结束重复。");
                 return;
             }
             once();
@@ -479,15 +494,15 @@ public sealed class MacroRunner
             bool ok = EvaluateItems(step.UntilConditions, step.UntilLogic, out var text, ct);
             if (verboseLog || ok || done <= 5 || logClock.ElapsedMilliseconds >= 500)
             {
-                Log?.Invoke("Info", $"　停止条件检查 第 {done} 趟：{text}");
+                EmitLog("Info", $"　停止条件检查 第 {done} 趟：{text}");
                 logClock.Restart();
             }
-            if (ok) { Log?.Invoke("Info", $"停止条件已满足，结束重复（共执行 {done} 趟）。"); return; }
-            if (max > 0 && done >= max) { Log?.Invoke("Warning", $"已执行 {done} 趟仍未满足停止条件（已达 {max} 趟上限），结束重复。"); return; }
-            if (timeout > 0 && _clock.ElapsedMilliseconds - started >= timeout) { Log?.Invoke("Warning", $"已执行 {done} 趟仍未满足停止条件（已达 {timeout} 毫秒时限），结束重复。"); return; }
+            if (ok) { EmitLog("Info", $"停止条件已满足，结束重复（共执行 {done} 趟）。"); return; }
+            if (max > 0 && done >= max) { EmitLog("Warning", $"已执行 {done} 趟仍未满足停止条件（已达 {max} 趟上限），结束重复。"); return; }
+            if (timeout > 0 && _clock.ElapsedMilliseconds - started >= timeout) { EmitLog("Warning", $"已执行 {done} 趟仍未满足停止条件（已达 {timeout} 毫秒时限），结束重复。"); return; }
             if (!WaitWithinBudget(Jitter(interval), timeout, started, ct))
             {
-                Log?.Invoke("Warning", $"已执行 {done} 趟仍未满足停止条件（已达 {timeout} 毫秒时限），结束重复。");
+                EmitLog("Warning", $"已执行 {done} 趟仍未满足停止条件（已达 {timeout} 毫秒时限），结束重复。");
                 return;
             }
         }
@@ -506,16 +521,16 @@ public sealed class MacroRunner
     {
         if (!GateHooks(step, out var conditionText, ct))
         {
-            ActBegin?.Invoke(body);
-            ActEnd?.Invoke("已跳过", "Warning");
+            if (_activeLogDetail == RunLogDetail.Detailed) ActBegin?.Invoke(body);
+            if (_activeLogDetail == RunLogDetail.Detailed) ActEnd?.Invoke("已跳过", "Warning");
             StepStateChanged?.Invoke(step, false);
-            Log?.Invoke("Info", $"条件不满足，跳过动作：{conditionText}");
+            EmitLog("Info", $"条件不满足，跳过动作：{conditionText}");
             CompleteHook(step, ct);   // 条件跳过也算一次"结束"（语义已定：正常/失败/跳过都进结束监听）
             return false;
         }
 
         RunHook(step.PreRunAction, "运行前", ct);
-        ActBegin?.Invoke(body);
+        if (_activeLogDetail == RunLogDetail.Detailed) ActBegin?.Invoke(body);
         StepStateChanged?.Invoke(step, true);
         _stepLoop = 1; _stepLoopTotal = step.LoopCount;   // 当前动作自身循环上下文
         Progress?.Invoke(0, StatusLine());   // 新动作进度归零（等待动作随后 0→100，瞬时动作下方置 100）
@@ -537,14 +552,14 @@ public sealed class MacroRunner
                 if (step.LoopDelayMs > 0) Wait(Jitter(step.LoopDelayMs), ct);   // 重复间隔：仅在还要再跑一轮时等
             }
         }
-        catch (OperationCanceledException) { StepStateChanged?.Invoke(step, false); ActEnd?.Invoke("已停止", "Stopped"); throw; }
-        catch (InputSafetyException) { StepStateChanged?.Invoke(step, false); ActEnd?.Invoke("安全停止", "Stopped"); throw; }
+        catch (OperationCanceledException) { StepStateChanged?.Invoke(step, false); if (_activeLogDetail == RunLogDetail.Detailed) ActEnd?.Invoke("已停止", "Stopped"); throw; }
+        catch (InputSafetyException) { StepStateChanged?.Invoke(step, false); if (_activeLogDetail == RunLogDetail.Detailed) ActEnd?.Invoke("安全停止", "Stopped"); throw; }
         catch (Exception ex)
         {
             ok = false;
             StepStateChanged?.Invoke(step, false);
-            ActEnd?.Invoke("执行失败", "Fail");
-            Log?.Invoke("Error", $"执行失败：{ex.Message}");
+            if (_activeLogDetail == RunLogDetail.Detailed) ActEnd?.Invoke("执行失败", "Fail");
+            EmitLog("Error", $"执行失败（{step.Display}）：{ex.Message}");
             if (step.FailAction is { Disabled: false })
             {
                 RunHook(step.FailAction, "运行失败后", ct);   // 设了失败监听：失败交由监听处理，不触发方案的失败暂停
@@ -552,7 +567,7 @@ public sealed class MacroRunner
             else if (_pauseOnFail)
             {
                 Pause();   // 先置暂停再记日志：日志回调里就能看到已暂停的状态
-                Log?.Invoke("Warning", "动作执行失败，已按方案设置自动暂停（F10 继续，F11 停止）。");
+                EmitLog("Warning", "动作执行失败，已按方案设置自动暂停（F10 继续，F11 停止）。");
                 Gate(ct);   // 最后一个动作也必须等待用户处理，不能依赖“下一步”进入暂停门。
             }
         }
@@ -560,7 +575,7 @@ public sealed class MacroRunner
         {
             StepStateChanged?.Invoke(step, false);
             Progress?.Invoke(100, StatusLine());   // 当前动作完成 → 100%
-            ActEnd?.Invoke("执行成功", "Success");
+            if (_activeLogDetail == RunLogDetail.Detailed) ActEnd?.Invoke("执行成功", "Success");
             RunHook(step.SuccessAction, "运行成功后", ct);
         }
         CompleteHook(step, ct);
@@ -580,15 +595,15 @@ public sealed class MacroRunner
             {
                 RepeatCycle(hook, ct, () =>
                 {
-                    if (GateHooks(hook, out var reason, ct)) { Log?.Invoke("Info", $"    ↳ 监听（{kind}）：组合（{hook.Children.Count} 个动作）"); RunGroup(hook, ct); }
+                    if (GateHooks(hook, out var reason, ct)) { EmitLog("Info", $"    ↳ 监听（{kind}）：组合（{hook.Children.Count} 个动作）"); RunGroup(hook, ct); }
                     else
                     {
-                        Log?.Invoke("Info", $"    ↳ 监听（{kind}）：组合条件不满足，跳过（{reason}）");
+                        EmitLog("Info", $"    ↳ 监听（{kind}）：组合条件不满足，跳过（{reason}）");
                         CompleteHook(hook, ct);
                     }
                 });
             }
-            else RunLeaf(hook, $"    ↳ 监听（{kind}）：{hook.Display}", ct);
+            else RunLeaf(hook, WantsActionBody ? $"    ↳ 监听（{kind}）：{hook.Display}" : "", ct);
         }
         catch (OperationCanceledException) { throw; }
         catch (InputSafetyException) { throw; }
@@ -644,7 +659,7 @@ public sealed class MacroRunner
         if (hasCond) RunHook(step.PreCondAction, "条件判断前", ct);
         bool ok = Evaluate(step, out conditionText, ct);
         // 判断【通过】也留痕（带实际匹配度/耗时）——此前只有跳过才记，用户无法确认"到底判没判"。
-        if (hasCond && ok) Log?.Invoke("Info", $"条件满足（{conditionText}）。");
+        if (hasCond && ok) EmitLog("Info", $"条件满足（{conditionText}）。");
         // 重复检查：不满足时按间隔重判，直到满足 / 到次数上限 / 到时长上限（Wait 内已处理暂停/停止）。
         // 间隔 0 = 立刻重判（不等待）；次数与时长两个上限【同时生效】，先到者结束。
         if (hasCond && !ok && step.RunConditionRetry)
@@ -652,7 +667,7 @@ public sealed class MacroRunner
             int interval = Math.Max(0, step.RunConditionRetryIntervalMs);
             int max = Math.Max(0, step.RunConditionRetryMax);
             int timeout = Math.Max(0, step.RunConditionRetryTimeoutMs);
-            Log?.Invoke("Info", $"条件未满足（{conditionText}），{RetryDesc(interval, max, timeout)}…");
+            EmitLog("Info", $"条件未满足（{conditionText}），{RetryDesc(interval, max, timeout)}…");
             long tries = 0;
             double started = _clock.ElapsedMilliseconds;
             // 日志节流：间隔很小（尤其 0=连着判）时每次都记会把 UI 线程灌满——日志刷不过来，
@@ -673,13 +688,12 @@ public sealed class MacroRunner
                 // 便于回答"为什么这次没匹配上"（是画面真的变了，还是只差一点点）。
                 if (verboseLog || ok || tries <= 5 || logClock.ElapsedMilliseconds >= 500)
                 {
-                    Log?.Invoke("Info", $"　重复检查 第 {tries} 次：{conditionText}");
+                    EmitLog("Info", $"　重复检查 第 {tries} 次：{conditionText}");
                     logClock.Restart();
                 }
             }
-            Log?.Invoke(ok ? "Info" : "Warning", ok
-                ? $"条件已满足（重复检查 {tries} 次）。"
-                : $"条件重复检查 {tries} 次仍未满足（{stopReason}，{conditionText}）。");
+            if (ok) EmitLog("Info", $"条件已满足（重复检查 {tries} 次）。");
+            else EmitLog("Warning", $"条件重复检查 {tries} 次仍未满足（{stopReason}，{conditionText}）。");
         }
         if (hasCond) RunHook(ok ? step.CondSuccessAction : step.CondFailAction, ok ? "判断成功后" : "判断失败后", ct);
         return ok;
@@ -846,7 +860,7 @@ public sealed class MacroRunner
             case "KeyTap":
                 // 键名在两张键码表里都查不到 → 该键在任一后端都发不出，先告警（不静默“假装成功”）。仅本步首次循环记一条，别每圈刷屏。
                 if (_stepLoop == 1 && !string.IsNullOrEmpty(step.Key) && !KeyMap.Hid.ContainsKey(step.Key) && !KeyMap.Vk.ContainsKey(step.Key))
-                    Log?.Invoke("Warning", $"按键「{step.Key}」无对应键码，无法发送（仅发出修饰键，若有）。");
+                    EmitLog("Warning", $"按键「{step.Key}」无对应键码，无法发送（仅发出修饰键，若有）。");
                 _backend.KeyTap(step.Key, step.Modifier, Jitter(step.HoldMs), ct);
                 break;
             case "MouseClick": _backend.MouseClick(step.Button, Jitter(step.HoldMs), ct); break;
@@ -895,13 +909,13 @@ public sealed class MacroRunner
                 string jname = step.JumpTargetAlias.Length > 0 ? $"跳转到「{step.JumpTargetAlias}」" : "跳转";
                 if (JumpIndex(step) < 0)
                 {
-                    Log?.Invoke("Warning", $"{jname}的目标不存在（可能已被删除或改名），跳转不生效，按顺序继续。");
+                    EmitLog("Warning", $"{jname}的目标不存在（可能已被删除或改名），跳转不生效，按顺序继续。");
                     break;
                 }
                 _jumpUsed.TryGetValue(step, out var used);
                 if (step.JumpTimes > 0 && used >= step.JumpTimes)
                 {
-                    Log?.Invoke("Warning", $"{jname}已达 {step.JumpTimes} 次上限，本轮内不再生效，按顺序继续。");
+                    EmitLog("Warning", $"{jname}已达 {step.JumpTimes} 次上限，本轮内不再生效，按顺序继续。");
                     break;
                 }
                 _jumpUsed[step] = used + 1;
@@ -912,12 +926,12 @@ public sealed class MacroRunner
                 if (step.TargetProcess == WindowActivator.DesktopSentinel)
                 {
                     WindowActivator.FocusDesktop(step.TargetTitle);
-                    Log?.Invoke("Info", string.IsNullOrEmpty(step.TargetTitle) ? "已聚焦桌面（所有应用失活）" : $"已聚焦桌面 · {ScreenInfo.ByDevice(step.TargetTitle, requirePresent: true).Label}");
+                    if (WantsLog("Info")) EmitLog("Info", string.IsNullOrEmpty(step.TargetTitle) ? "已聚焦桌面（所有应用失活）" : $"已聚焦桌面 · {ScreenInfo.ByDevice(step.TargetTitle, requirePresent: true).Label}");
                     break;
                 }
                 if (!WindowActivator.Activate(step.TargetPid, step.TargetProcess, step.TargetTitle, out var matched))
                     throw new InvalidOperationException($"未找到目标窗口（{step.TargetProcess}.exe PID {step.TargetPid}）");
-                Log?.Invoke("Info", $"已激活窗口：{matched}");
+                EmitLog("Info", $"已激活窗口：{matched}");
                 break;
         }
     }
@@ -946,7 +960,7 @@ public sealed class MacroRunner
             catch (OperationCanceledException) { throw; }
             catch (Exception ex) { throw new InvalidOperationException($"文本输入：随机模式不合法（{ex.Message}）。"); }
             if (text.Length == 0) throw new InvalidOperationException("文本输入：按该模式生成的内容为空。");
-            Log?.Invoke("Info", $"文本输入：随机生成「{text}」。");
+            EmitLog("Info", $"文本输入：随机生成「{text}」。");
         }
 
         bool canInject = _backend.SupportsUnicodeText;
@@ -957,7 +971,7 @@ public sealed class MacroRunner
             _ => canInject ? "Unicode" : "Clipboard",           // 自动
         };
         if (step.TextMode == "Unicode" && !canInject)
-            Log?.Invoke("Warning", "当前输出方式为 CH9329 硬件键盘，无法直接注入字符，已改用剪贴板粘贴。");
+            EmitLog("Warning", "当前输出方式为 CH9329 硬件键盘，无法直接注入字符，已改用剪贴板粘贴。");
 
         if (mode == "Unicode")
         {
@@ -977,7 +991,7 @@ public sealed class MacroRunner
         finally
         {
             try { clipboard.Restore(); }
-            catch (Exception ex) { Log?.Invoke("Warning", "文本已输入，但还原剪贴板失败：" + ex.Message); }
+            catch (Exception ex) { EmitLog("Warning", "文本已输入，但还原剪贴板失败：" + ex.Message); }
         }
     }
 
@@ -1020,7 +1034,7 @@ public sealed class MacroRunner
             _backend.VerifyMousePosition(tx, ty);
         }
         finally { _backend.MouseUp(step.Button); }
-        Log?.Invoke("Info", $"拖动窗口：左上角 ({wx}, {wy}) → ({targetLeft}, {targetTop})（{MacroStep.AnchorCn(step.DragAnchor)}对齐到 {ex}, {ey}）。");
+        EmitLog("Info", $"拖动窗口：左上角 ({wx}, {wy}) → ({targetLeft}, {targetTop})（{MacroStep.AnchorCn(step.DragAnchor)}对齐到 {ex}, {ey}）。");
     }
 
     // 点击图片：定位 → 移到中心 → 点击。移动图片：只定位 + 移动，不点击（两者共用 LocateImage）。
@@ -1033,7 +1047,7 @@ public sealed class MacroRunner
         {
             _imageClickPt = LocateImage(step, "点击图片", ct);
             if (step.LoopCount != 1)
-                Log?.Invoke("Info", $"点击次数 {(step.LoopCount == 0 ? "无限" : step.LoopCount.ToString())}：后续点击沿用该坐标，不再重新定位。");
+                EmitLog("Info", $"点击次数 {(step.LoopCount == 0 ? "无限" : step.LoopCount.ToString())}：后续点击沿用该坐标，不再重新定位。");
         }
         var (cx, cy) = _imageClickPt;
         ct.ThrowIfCancellationRequested();
@@ -1095,7 +1109,7 @@ public sealed class MacroRunner
         string detail = hits.Count > 1
             ? "（" + string.Join("、", hits.GetRange(0, Math.Min(5, hits.Count)).ConvertAll(h => $"({h.cx},{h.cy})")) + (hits.Count > 5 ? "…" : "") + "）"
             : "";
-        Log?.Invoke("Info", $"{label}：命中 {hits.Count} 个{detail}，取第 {idx} 个 ({cx}, {cy})，相似度 {score:0.00}{cost}。");
+        EmitLog("Info", $"{label}：命中 {hits.Count} 个{detail}，取第 {idx} 个 ({cx}, {cy})，相似度 {score:0.00}{cost}。");
         return (cx, cy);
     }
 

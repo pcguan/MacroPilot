@@ -229,6 +229,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         BaudText.Text = _doc.BaudRate.ToString();
         ExecDelayText.Text = (_doc.ExecutionDelayMs / 1000.0).ToString();
         JitterCheck.IsChecked = _doc.TimingJitterEnabled;
+        LogDetailCombo.SelectedIndex = _doc.RunLogDetail == RunLogDetail.Important ? 1 : 0;
         BuildMatchCoresItems();
         JitterText.Text = _doc.TimingJitterMs.ToString();
         JitterPanel.Visibility = _doc.TimingJitterEnabled ? Visibility.Visible : Visibility.Collapsed;
@@ -1194,7 +1195,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         var telemetry = _runTelemetry = new RunTelemetry(_runLogWriter, Storage.LogDir);
         _runUiRevision = -1;
         _runUiFinished = false;
-        _runner = new MacroRunner(_backend);
+        _runner = new MacroRunner(_backend) { LogDetail = _doc.RunLogDetail };
         _runner.Log += telemetry.Log;
         _runner.ActBegin += telemetry.BeginAction;
         _runner.ActEnd += telemetry.EndAction;
@@ -1362,11 +1363,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             System.Diagnostics.Stopwatch.GetElapsedTime(oldest.QueuedAt) > MaximumPendingUiAge)
         {
             // 只在确有更新记录时放弃陈旧残余；闲置/已结束方案的最后错误仍保留。
-            int skipped = _pendingUiLogs.Count;
-            int errors = _pendingUiLogs.Count(record => record.IsError);
-            _pendingUiLogs.Clear();
-            _pendingUiLogs.Enqueue(RunLogRecord.Omitted("界面日志", skipped, errors));
-            foreach (var record in telemetry.DrainLogs(RunUiBatchSize - 1)) _pendingUiLogs.Enqueue(record);
+            telemetry.RefreshPendingLogs(_pendingUiLogs, RunUiBatchSize);
         }
         else if (_pendingUiLogs.Count == 0)
             foreach (var record in telemetry.DrainLogs(RunUiBatchSize)) _pendingUiLogs.Enqueue(record);
@@ -1520,6 +1517,13 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         _pulsing = false;
         RunStatusDot.BeginAnimation(UIElement.OpacityProperty, null); // 移除动画
         RunStatusDot.Opacity = 1.0;
+    }
+
+    private void LogDetail_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading) return;
+        _doc.RunLogDetail = LogDetailCombo.SelectedIndex == 1 ? RunLogDetail.Important : RunLogDetail.Detailed;
+        PersistSettings();
     }
 
     // 普通日志与运行日志共用一个后台写入器，避免同步 IO、并发写文件与完成日志乱序。
