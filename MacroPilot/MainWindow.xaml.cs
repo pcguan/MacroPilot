@@ -92,12 +92,8 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         e.Handled = true;
     }
 
-    public MainWindow(MacroDocument doc)
+    public MainWindow(MacroDocument doc) : this(doc, new ObservableCollection<MacroPlan>(doc.Plans))
     {
-        _doc = doc;
-        _plans = new ObservableCollection<MacroPlan>(doc.Plans);
-        _loading = true; // 防止 InitializeComponent 期间各 ComboBox 默认选中触发 SelectionChanged 改写设置/主题
-        InitializeComponent();
         // 窗口几何记忆：主窗口与所有对话框共用 WindowMemory（对话框在 MakeDialog 里统一挂）。
         // 必须在 Show 之前挂，否则会看到窗口先按默认位置弹出再跳。
         WindowMemory.Init(_doc, PersistSettings);
@@ -108,11 +104,8 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             _cutAllRegistered = true;
             EventManager.RegisterClassHandler(typeof(TextBox), PreviewKeyDownEvent, new KeyEventHandler(OnTextBoxCutAll));
         }
-        PlansList.ItemsSource = _plans;
-        LogList.ItemsSource = _logs;
-        SnapshotAllPlans(); // 记录已加载方案的初始快照，作为"未保存"比较基准
-        LoadSettingsToUi();
         // 打开 UI 之前：检测 CH9329（含桥片，未知则弹窗命名并持久化）、配置输出方式可用性、无设备则告警。
+        LoadSettingsToUi();
         RescanDevices(promptUnknown: true, alertIfNone: true);
 
         Loaded += (_, _) =>
@@ -131,6 +124,23 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             RefreshScheduleMark();      // 标出定时目标方案
             _ = StartupUpdateCheck();   // 自动更新开→启动即查并直接更新；关→仅起 30s 轮询
         };
+    }
+
+    // Construct the editor from a document. Desktop startup (devices, tray, scheduling,
+    // storage recovery and updates) belongs to the public application entry point.
+    internal MainWindow(MacroDocument doc, ObservableCollection<MacroPlan> plans)
+    {
+        _doc = doc;
+        _plans = plans;
+        _loading = true;
+        InitializeComponent();
+        QuickNote.LostKeyboardFocus += (_, _) =>
+        {
+            if (_noteSnapshotTaken && _plan != null) { _noteSnapshotTaken = false; MarkDirty(); }
+        };
+        PlansList.ItemsSource = _plans;
+        LogList.ItemsSource = _logs;
+        SnapshotAllPlans(); // 记录已加载方案的初始快照，作为"未保存"比较基准
     }
 
     protected override void OnSourceInitialized(EventArgs e)
@@ -166,18 +176,20 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         UIElement? target = sender == NavOverview ? PageOverview :
             sender == NavConfig ? PageConfig :
             sender == NavPlans ? PagePlans :
-            sender == NavRun ? PageRun : null;
+            sender == NavAssets ? PageAssets : sender == NavRun ? PageRun : null;
         if (target != PagePlans && PagePlans.Visibility == Visibility.Visible && !EnsureCurrentPlanClean()) return;
 
         if (sender == NavOverview) { SetNav(NavOverview, PageOverview); RefreshAvailabilityUI(false); }
-        else if (sender == NavConfig) { SetNav(NavConfig, PageConfig); RefreshAvailabilityUI(false); }
+        else if (sender == NavConfig) { SetNav(NavConfig, PageConfig); RefreshScreenLayout(); RefreshAvailabilityUI(false); }
         else if (sender == NavPlans) SetNav(NavPlans, PagePlans);
+        else if (sender == NavAssets) { RefreshAssets(); SetNav(NavAssets, PageAssets); }
         else if (sender == NavRun) SetNav(NavRun, PageRun);
     }
 
     private void SetNav(Button nav, UIElement page)
     {
-        foreach (var b in new[] { NavOverview, NavConfig, NavPlans, NavRun }) b.Tag = b == nav ? "active" : null;
+        foreach (var b in new[] { NavOverview, NavConfig, NavPlans, NavRun, NavAssets }) b.Tag = b == nav ? "active" : null;
+        PageAssets.Visibility = page == PageAssets ? Visibility.Visible : Visibility.Collapsed;
         PageOverview.Visibility = page == PageOverview ? Visibility.Visible : Visibility.Collapsed;
         PageConfig.Visibility = page == PageConfig ? Visibility.Visible : Visibility.Collapsed;
         PagePlans.Visibility = page == PagePlans ? Visibility.Visible : Visibility.Collapsed;
@@ -639,6 +651,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
 
     private void DisplayPlan(MacroPlan? plan)
     {
+        SetFocusedStep(null);
         _plan = plan;
         _undo.Clear(); UndoButton.IsEnabled = false;
         if (_plan == null) { ShowNoPlan(); return; }
@@ -664,6 +677,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
 
     private void ShowNoPlan()
     {
+        SetFocusedStep(null);
         _plan = null; StepsList.ItemsSource = null;
         StepsPanel.Visibility = Visibility.Collapsed; NoPlanPanel.Visibility = Visibility.Visible;
         ExportCurrentButton.IsEnabled = false;
@@ -1127,6 +1141,12 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
 
     // 运行页"双击回编辑"用：跑的是克隆副本，记住 clone→原始步骤 + 来源方案，双击时映射回真实对象去编辑。
     private MacroPlan? _runSourcePlan;
+    private void MapRunOrigin(MacroStep copy, MacroStep source)
+    {
+        using var originals = MacroStep.Flatten(new[] { source }).GetEnumerator();
+        foreach (var node in MacroStep.Flatten(new[] { copy }))
+            if (originals.MoveNext()) _runOrigin[node] = originals.Current;
+    }
     private readonly Dictionary<MacroStep, MacroStep> _runOrigin = new();
 
     // 运行用的方案快照：整份克隆当前方案（步骤/循环/运行条件），让 runner 后台遍历的是独立副本——
@@ -1135,7 +1155,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
     {
         _runOrigin.Clear(); _runSourcePlan = src;
         var run = src.Clone();
-        for (int i = 0; i < src.Steps.Count; i++) _runOrigin[run.Steps[i]] = src.Steps[i];
+        for (int i = 0; i < src.Steps.Count; i++) MapRunOrigin(run.Steps[i], src.Steps[i]);
         return run;
     }
 
@@ -1180,9 +1200,11 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         _backend = backend; openingBackend = null;
 
         FinishPreviousRunUi();
-        RunStepsList.ItemsSource = plan.Steps;
-        _runTopAncestor.Clear();
-        foreach (var top in plan.Steps) MapRunTree(top, top);   // 建"任意运行克隆→顶层行"映射，供自动滚动
+        var rows = new List<MacroStep>();
+        var index = 0;
+        RunningPath.Text = "";
+        foreach (var top in plan.Steps) BuildRunRows(top, (++index).ToString(), rows);
+        RunStepsList.ItemsSource = rows;
         RunPlanNameText.Text = displayName;
         RunPlanLoopText.Text = "";   // 清上一轮的方案循环显示
         SetNav(NavRun, PageRun);
@@ -1264,14 +1286,14 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
     private const int RunUiBatchSize = 64;
     private static readonly TimeSpan MaximumPendingUiAge = TimeSpan.FromMilliseconds(500);
     private MacroStep? _highlighted;   // 运行页当前高亮的顶层动作（保持到下一个动作开始，运行结束时清）
-    // 运行页扁平列表只有顶层行；把每个运行克隆（含嵌套子动作、监听动作）映射到它的【顶层祖先行】，供自动滚动定位。
-    // （组合子动作不在列表里、且 DisplayIndex=0 → 执行子动作时滚到所属组合行，否则整段组合期间列表不滚、当前行漂出视口。）
-    private readonly Dictionary<MacroStep, MacroStep> _runTopAncestor = new();
-    private void MapRunTree(MacroStep node, MacroStep top)
+    internal static void BuildRunRows(MacroStep step, string path, List<MacroStep> rows)
     {
-        _runTopAncestor[node] = top;
-        foreach (var ch in node.Children) MapRunTree(ch, top);
-        foreach (var (_, hook) in node.HookList()) MapRunTree(hook, top);   // 全部七个挂点
+        step.SetRunPath(path);
+        rows.Add(step);
+        for (int i = 0; i < step.Children.Count; i++)
+            BuildRunRows(step.Children[i], $"{path}.{i + 1}", rows);
+        foreach (var (kind, hook) in step.HookList())
+            BuildRunRows(hook, $"{path} / {kind}", rows);
     }
     private string _runDisplayName = "";
     private System.Windows.Threading.DispatcherTimer? _uiFlush;
@@ -1320,6 +1342,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
     // 日志自动滚动：仅当用户已在（接近）底部时才跟随；上翻查看历史时暂停，滚回底部自动恢复。
     private bool LogAtBottom()
     {
+        if (FollowLog.IsChecked != true) return false;
         _logScroll ??= FindDescendantScrollViewer(LogList);
         if (_logScroll == null) return true;
         return _logScroll.ScrollableHeight - _logScroll.VerticalOffset < 24;
@@ -1377,7 +1400,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         }
         SummarizeInactiveLogRows(telemetry);
         changed |= ReportLogWriteError();
-        if (changed && atBottom && _logs.Count > 0) LogList.ScrollIntoView(_logs[^1]);
+        if (changed && atBottom && LogList.Items.Count > 0) LogList.ScrollIntoView(LogList.Items[LogList.Items.Count - 1]);
         if (_runUiFinished && _pendingUiLogs.Count == 0 && telemetry.PendingLogCount == 0) _uiFlush?.Stop();
     }
 
@@ -1385,12 +1408,13 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
     {
         if (state.Step is { } step)
         {
-            var top = _runTopAncestor.TryGetValue(step, out var ancestor) ? ancestor : step;
+            var top = step;
             if (!ReferenceEquals(top, _highlighted))
             {
                 if (_highlighted != null) _highlighted.IsExecuting = false;
                 top.IsExecuting = true;
                 _highlighted = top;
+                RunningPath.Text = $"{step.RunPath}  /  {step.Brief}";
                 RunStepsList.ScrollIntoView(top);
             }
         }
@@ -1481,6 +1505,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
     // 状态文字颜色：停止/出错=红，其余=普通 Ink。
     private void SetRunStatus(string kind, string text)
     {
+        GlobalRunControls.Visibility = kind is "Running" or "Paused" ? Visibility.Visible : Visibility.Collapsed;
         _hud?.SetStatus(kind, text);
         RunStatusText.Text = text;
         string key = kind switch
@@ -1533,7 +1558,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         _runLogWriter.Enqueue(Storage.LogDir, record);
         bool atBottom = LogAtBottom();
         UpsertLog(record);
-        if (atBottom && _logs.Count > 0) LogList.ScrollIntoView(_logs[^1]);
+        if (atBottom && LogList.Items.Count > 0) LogList.ScrollIntoView(LogList.Items[LogList.Items.Count - 1]);
     }
 
     // 写入器故障直接提示一次，不能再送回故障 writer。运行时与500ms空闲心跳共用。
@@ -1548,7 +1573,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
     private void ShowLogWriteError()
     {
         bool atBottom = LogAtBottom();
-        if (ReportLogWriteError() && atBottom && _logs.Count > 0) LogList.ScrollIntoView(_logs[^1]);
+        if (ReportLogWriteError() && atBottom && LogList.Items.Count > 0) LogList.ScrollIntoView(LogList.Items[LogList.Items.Count - 1]);
     }
 
     private void UpsertLog(RunLogRecord record)
@@ -2444,7 +2469,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         if (i < 0 || i >= _plan.Steps.Count) return;
         var sub = PlanEditing.BuildTestPlan(_plan, i, single: false);
         _runOrigin.Clear(); _runSourcePlan = _plan;
-        for (int k = 0; k < sub.Steps.Count; k++) _runOrigin[sub.Steps[k]] = _plan.Steps[i + k];
+        for (int k = 0; k < sub.Steps.Count; k++) MapRunOrigin(sub.Steps[k], _plan.Steps[i + k]);
         RunPlan(sub, sub.Name);
     }
     private void RunSingleStep_Click(object sender, RoutedEventArgs e)
@@ -2457,7 +2482,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         if (_plan == null || i < 0 || i >= _plan.Steps.Count) return;
         var sub = PlanEditing.BuildTestPlan(_plan, i, single: true);
         _runOrigin.Clear(); _runSourcePlan = _plan;
-        _runOrigin[sub.Steps[0]] = _plan.Steps[i];
+        MapRunOrigin(sub.Steps[0], _plan.Steps[i]);
         RunPlan(sub, sub.Name);
     }
 
@@ -2605,7 +2630,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
     }
     private void CopySelectedLog()
     {
-        var src = LogList.SelectedItems.Count > 0 ? LogList.SelectedItems.Cast<LogEntry>() : _logs.AsEnumerable();
+        var src = LogList.SelectedItems.Count > 0 ? LogList.SelectedItems.Cast<LogEntry>() : LogList.Items.Cast<LogEntry>();
         var text = string.Join(Environment.NewLine, src.Select(le =>
             string.IsNullOrEmpty(le.Status) ? $"{le.Time}  {le.Body}" : $"{le.Time}  {le.Body}  [{le.Status}]"));
         if (!string.IsNullOrEmpty(text)) { try { Clipboard.SetText(text); } catch { } }
@@ -2619,9 +2644,15 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         if (_runSourcePlan != _plan && !EnsureCurrentPlanClean()) return;
         SetNav(NavPlans, PagePlans);
         PlansList.SelectedItem = _runSourcePlan;
-        StepsList.SelectedItem = step;
-        StepsList.ScrollIntoView(step);
-        EditSelected();
+        if (_plan == null) return;
+        if (_plan.Steps.Contains(step))
+        {
+            StepsList.SelectedItem = step;
+            StepsList.ScrollIntoView(step);
+            EditSelected();
+        }
+        else if (FindParentGroup(step) != null) EditChild(step);
+        else ShowToast("请在所属动作的监听设置中编辑，或重新选择已修改的动作");
     }
 
     // ================= 拖拽排序 =================
@@ -2797,6 +2828,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         if (_focusedStep == step) return;
         if (_focusedStep != null) _focusedStep.IsFocused = false;
         _focusedStep = step;
+        ShowInspectorStep(step);
         if (_focusedStep != null) _focusedStep.IsFocused = true;
     }
     private int GetDropIndex(Point pos) => DropIndex(StepsList, pos);

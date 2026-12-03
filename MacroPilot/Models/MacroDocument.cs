@@ -6,7 +6,7 @@ namespace MacroPilot.Models;
 public sealed class MacroDocument
 {
     public string Backend { get; set; } = "Serial";        // Serial(CH9329) / Native(软件模拟)
-    public string Theme { get; set; } = "Dark";            // Light / Dark / System
+    public string Theme { get; set; } = "Light";            // Light / Dark / System
     public string NativeKeyMode { get; set; } = "ScanCode"; // 软件模拟按键编码方式
     public string Port { get; set; } = "";                 // 串口，如 COM9
     public int BaudRate { get; set; } = 9600;

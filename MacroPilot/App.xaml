@@ -10,12 +10,12 @@
       </ResourceDictionary.MergedDictionaries>
 
       <!-- 品牌画刷默认值（运行时由 ThemeManager 按主题覆盖） -->
-      <SolidColorBrush x:Key="Bg" Color="#F3EFE7" />
-      <SolidColorBrush x:Key="Panel" Color="#FFFDF8" />
+      <SolidColorBrush x:Key="Bg" Color="#F4F2EE" />
+      <SolidColorBrush x:Key="Panel" Color="#FFFEFA" />
       <SolidColorBrush x:Key="Ink" Color="#1F2933" />
       <SolidColorBrush x:Key="Muted" Color="#5A6472" />
       <SolidColorBrush x:Key="Subtext" Color="#6B7280" />
-      <SolidColorBrush x:Key="Accent" Color="#8A7860" />
+      <SolidColorBrush x:Key="Accent" Color="#75634D" />
       <SolidColorBrush x:Key="AccentDark" Color="#6F604C" />
       <SolidColorBrush x:Key="Line" Color="#E7DED0" />
       <SolidColorBrush x:Key="ButtonBg" Color="#E8E0D4" />
@@ -24,9 +24,9 @@
       <SolidColorBrush x:Key="LogBg" Color="#FFF8EE" />
       <SolidColorBrush x:Key="Highlight" Color="#FFE3A8" />
       <SolidColorBrush x:Key="OnAccent" Color="White" />
-      <SolidColorBrush x:Key="Hover" Color="#1A0F766E" />
-      <SolidColorBrush x:Key="Selected" Color="#380F766E" />
-      <SolidColorBrush x:Key="AccentBg" Color="#240F766E" />
+      <SolidColorBrush x:Key="Hover" Color="#1A75634D" />
+      <SolidColorBrush x:Key="Selected" Color="#3875634D" />
+      <SolidColorBrush x:Key="AccentBg" Color="#2475634D" />
       <SolidColorBrush x:Key="Success" Color="#15803D" />
       <SolidColorBrush x:Key="Danger" Color="#B91C1C" />
       <SolidColorBrush x:Key="Warning" Color="#B45309" />
@@ -309,6 +309,7 @@
       </Style>
 
       <Style x:Key="IconButton" TargetType="{x:Type Button}">
+        <Setter Property="AutomationProperties.Name" Value="{Binding ToolTip, RelativeSource={RelativeSource Self}}"/>
         <Setter Property="Width" Value="32" />
         <Setter Property="Height" Value="32" />
         <Setter Property="Margin" Value="0,0,2,0" />
@@ -327,6 +328,10 @@
               <ControlTemplate.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
                   <Setter TargetName="IconBd" Property="Background" Value="{DynamicResource Hover}" />
+                </Trigger>
+                <Trigger Property="IsKeyboardFocused" Value="True">
+                  <Setter TargetName="IconBd" Property="BorderBrush" Value="{DynamicResource Accent}"/>
+                  <Setter TargetName="IconBd" Property="BorderThickness" Value="1"/>
                 </Trigger>
                 <Trigger Property="IsPressed" Value="True">
                   <Setter TargetName="IconBd" Property="Background" Value="{DynamicResource Selected}" />

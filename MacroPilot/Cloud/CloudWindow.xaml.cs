@@ -101,6 +101,8 @@ public partial class CloudWindow : Window
     private void UpdateCounts()
     {
         if (LocalCount == null || RemoteCount == null || LocalPlans == null || RemotePlans == null) return;
+        UploadSelectedButton.IsEnabled = LocalPlans.SelectedItems.Count > 0;
+        DownloadSelectedButton.IsEnabled = RemotePlans.SelectedItems.Count > 0;
         LocalCount.Text = $"{LocalPlans.SelectedItems.Count}/{LocalPlans.Items.Count} 已选";
         RemoteCount.Text = $"{RemotePlans.SelectedItems.Count}/{RemotePlans.Items.Count} 已选";
     }
