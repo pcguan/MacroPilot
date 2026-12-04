@@ -20,11 +20,11 @@ class InstallerTitleBar extends StatelessWidget {
             width: 18,
             height: 18,
             decoration: BoxDecoration(
-              color: InstallerTheme.brand,
+              color: t.brightness == Brightness.dark ? InstallerTheme.darkAccent : InstallerTheme.brand,
               borderRadius: BorderRadius.circular(4),
             ),
-            child: const Icon(FluentIcons.touch_pointer,
-                size: 11, color: Colors.white),
+            child: Icon(FluentIcons.touch_pointer,
+                size: 11, color: t.brightness == Brightness.dark ? Colors.black : Colors.white),
           ),
           const SizedBox(width: 10),
           Expanded(

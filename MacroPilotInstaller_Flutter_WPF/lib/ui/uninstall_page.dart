@@ -1,7 +1,6 @@
 import 'dart:io';
 import 'package:fluent_ui/fluent_ui.dart';
 import '../app_meta.dart';
-import '../theme.dart';
 import '../services/installer.dart';
 import 'title_bar.dart';
 
@@ -181,9 +180,6 @@ class _UninstallPageState extends State<UninstallPage> {
           Button(onPressed: () => exit(0), child: const Text('取消')),
           const SizedBox(width: 10),
           FilledButton(
-            style: ButtonStyle(
-              backgroundColor: WidgetStateProperty.all(InstallerTheme.brand),
-            ),
             onPressed: _doUninstall,
             child: const Text('卸载'),
           ),

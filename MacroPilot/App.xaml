@@ -23,6 +23,7 @@
       <SolidColorBrush x:Key="Field" Color="#FFFFFF" />
       <SolidColorBrush x:Key="LogBg" Color="#FFF8EE" />
       <SolidColorBrush x:Key="Highlight" Color="#FFE3A8" />
+      <SolidColorBrush x:Key="OnDanger" Color="White" />
       <SolidColorBrush x:Key="OnAccent" Color="White" />
       <SolidColorBrush x:Key="Hover" Color="#1A75634D" />
       <SolidColorBrush x:Key="Selected" Color="#3875634D" />
@@ -267,7 +268,32 @@
         </Setter>
       </Style>
 
-      <Style x:Key="PrimaryButton" TargetType="{x:Type Button}" BasedOn="{StaticResource {x:Type Button}}">
+      <Style x:Key="FilledButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="Button">
+              <Border Name="Fill" Background="{TemplateBinding Background}" CornerRadius="6">
+                <Border Name="FocusRing" CornerRadius="5" Margin="2" BorderThickness="1" BorderBrush="Transparent">
+                  <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" TextElement.Foreground="{TemplateBinding Foreground}">
+                    <ContentPresenter.Resources>
+                      <DataTemplate xmlns:sys="clr-namespace:System;assembly=mscorlib" DataType="{x:Type sys:String}">
+                        <TextBlock Text="{Binding}" FontFamily="{Binding FontFamily, RelativeSource={RelativeSource AncestorType=Button}}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                      </DataTemplate>
+                    </ContentPresenter.Resources>
+                  </ContentPresenter>
+                </Border>
+              </Border>
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="FocusRing" Property="BorderBrush" Value="{Binding Foreground, RelativeSource={RelativeSource TemplatedParent}}"/></Trigger>
+                <Trigger Property="IsPressed" Value="True"><Setter TargetName="Fill" Property="Opacity" Value="0.85"/></Trigger>
+                <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Fill" Property="Opacity" Value="0.45"/></Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
+      <Style x:Key="PrimaryButton" TargetType="{x:Type Button}" BasedOn="{StaticResource FilledButton}">
         <Setter Property="Background" Value="{DynamicResource Accent}" />
         <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
         <Setter Property="BorderThickness" Value="0" />
@@ -276,9 +302,9 @@
         </Style.Triggers>
       </Style>
 
-      <Style x:Key="DangerButton" TargetType="{x:Type Button}" BasedOn="{StaticResource {x:Type Button}}">
+      <Style x:Key="DangerButton" TargetType="{x:Type Button}" BasedOn="{StaticResource FilledButton}">
         <Setter Property="Background" Value="{DynamicResource Danger}" />
-        <Setter Property="Foreground" Value="#FFFFFFFF" />
+        <Setter Property="Foreground" Value="{DynamicResource OnDanger}" />
         <Setter Property="BorderThickness" Value="0" />
         <Style.Triggers>
           <Trigger Property="IsMouseOver" Value="True"><Setter Property="Opacity" Value="0.9" /></Trigger>
@@ -344,6 +370,7 @@
       </Style>
 
       <Style x:Key="BtnText" TargetType="{x:Type TextBlock}">
+        <Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
         <Setter Property="VerticalAlignment" Value="Center" />
       </Style>
 

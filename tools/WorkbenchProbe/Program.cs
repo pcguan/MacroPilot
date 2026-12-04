@@ -10,12 +10,23 @@ using MacroPilot.Models;
 
 internal static class Program
 {
+    private static IEnumerable<T> Descendants<T>(DependencyObject parent) where T : DependencyObject
+    {
+        for (int index = 0; index < VisualTreeHelper.GetChildrenCount(parent); index++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, index);
+            if (child is T match) yield return match;
+            foreach (var descendant in Descendants<T>(child)) yield return descendant;
+        }
+    }
+
     [STAThread]
     private static void Main(string[] args)
     {
         var app = new App();
         app.InitializeComponent();
-        MacroPilot.Services.ThemeManager.Apply("Light");
+        var theme = args.Length > 1 ? args[1] : "Light";
+        MacroPilot.Services.ThemeManager.Apply(theme);
         var wait = new MacroStep { Type = "Wait", DurationMs = 3000 };
         var mouse = new MacroStep { Type = "MouseClickAt", MoveMonitor = "DISPLAY1", MoveNormX = 0.4, MoveNormY = 0.5 };
         var group = new MacroStep { Type = "Group", Children = new() { mouse }, PreRunAction = new MacroStep { Type = "KeyTap", Key = "F" } };
@@ -49,7 +60,14 @@ internal static class Program
         }
         Layout(1320, 800);
         Check(Element<Border>("InspectorPanel").Visibility == Visibility.Visible, "Wide inspector");
-        if (args.Length == 1)
+        // This probe lays out an off-screen visual. Caption glyphs normally set their brushes on Loaded.
+        foreach (var caption in Descendants<Wpf.Ui.Controls.TitleBarButton>(body))
+            caption.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+        var run = Element<Button>("RunButton");
+        var glyph = Descendants<TextBlock>(run).First(text => text.Text == (string)run.Content);
+        Check(((SolidColorBrush)glyph.Foreground).Color == ((SolidColorBrush)run.Foreground).Color, "Rendered run glyph contrast");
+
+        if (args.Length >= 1)
         {
             Element<Grid>("PagePlans").BeginAnimation(UIElement.OpacityProperty, null);
             var bitmap = new RenderTargetBitmap(1320, 800, 96, 96, PixelFormats.Pbgra32);
