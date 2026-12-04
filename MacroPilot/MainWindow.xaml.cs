@@ -189,6 +189,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
 
     private void SetNav(Button nav, UIElement page)
     {
+        if (page != PagePlans) InspectorLayer.Visibility = Visibility.Collapsed;
         foreach (var b in new[] { NavOverview, NavConfig, NavPlans, NavRun, NavCloud }) b.Tag = b == nav ? "active" : null;
         PageCloud.Visibility = page == PageCloud ? Visibility.Visible : Visibility.Collapsed;
         PageOverview.Visibility = page == PageOverview ? Visibility.Visible : Visibility.Collapsed;
@@ -660,6 +661,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
 
     private void DisplayPlan(MacroPlan? plan)
     {
+        InspectorLayer.Visibility = Visibility.Collapsed;
         SetFocusedStep(null);
         _plan = plan;
         _undo.Clear(); UndoButton.IsEnabled = false;
@@ -2278,7 +2280,14 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
     // 文本框里的 Esc 留给它自己（撤销输入法候选、清空等），不在这里抢。
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key != Key.Escape || PageRun.Visibility != Visibility.Visible) return;
+        if (e.Key != Key.Escape) return;
+        if (PagePlans.Visibility == Visibility.Visible && InspectorLayer.Visibility == Visibility.Visible)
+        {
+            InspectorClose_Click(sender, e);
+            e.Handled = true;
+            return;
+        }
+        if (PageRun.Visibility != Visibility.Visible) return;
         if (Keyboard.FocusedElement is TextBox or System.Windows.Controls.Primitives.TextBoxBase) return;
         SetNav(NavPlans, PagePlans);
         e.Handled = true;

@@ -36,10 +36,34 @@ public partial class MainWindow
     }
     private bool _fillingInspector;
     private bool _noteSnapshotTaken;
-    private void Workspace_SizeChanged(object sender, SizeChangedEventArgs e)
+    private void InspectorOpen_Click(object sender, RoutedEventArgs e)
     {
-        if (InspectorColumn != null)
-            InspectorColumn.Width = new GridLength(PagePlans.ActualWidth < 1000 ? 218 : 276);
+        if (_focusedStep == null && StepsList.Items.Count > 0) StepsList.SelectedIndex = 0;
+        InspectorLayer.Visibility = Visibility.Visible;
+        InspectorCloseButton.Focus();
+    }
+
+    private void InspectorClose_Click(object sender, RoutedEventArgs e)
+    {
+        InspectorLayer.Visibility = Visibility.Collapsed;
+        InspectorOpenButton.Focus();
+    }
+
+    private void StepsList_OpenInspectorOnClick(object sender, MouseButtonEventArgs e)
+    {
+        // Wait for release so the drawer cannot intercept the drag gesture or a context menu.
+        if (IsBatchMode || e.OriginalSource is not DependencyObject source) return;
+        for (var node = source; node != null && node != StepsList; node = System.Windows.Media.VisualTreeHelper.GetParent(node))
+        {
+            if (node is System.Windows.Controls.Primitives.ButtonBase || node is TextBlock { Name: "GroupChevron" or "ChildChevron" }) return;
+            if (node is Border { Name: "HeaderBorder" or "ChildBorder", DataContext: MacroStep step })
+            {
+                SetFocusedStep(step);
+                InspectorLayer.Visibility = Visibility.Visible;
+                return;
+            }
+            if (node is not System.Windows.Media.Visual) return;
+        }
     }
     private void ShowInspectorStep(MacroStep? step)
     {

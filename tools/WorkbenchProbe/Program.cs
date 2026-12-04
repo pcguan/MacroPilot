@@ -62,7 +62,45 @@ internal static class Program
         group = plan.Steps[1];
         group.IsExpanded = true;
         Layout(1320, 800);
-        Check(Element<Border>("InspectorPanel").Visibility == Visibility.Visible, "Wide inspector");
+        var layer = Element<Canvas>("InspectorLayer");
+        var surface = Element<Border>("WorkflowSurface");
+        Rect Bounds(FrameworkElement part) => part.TransformToAncestor(body).TransformBounds(new Rect(part.RenderSize));
+        void CheckOverlay(int width, int height)
+        {
+            Layout(width, height);
+            Check(layer.Visibility == Visibility.Collapsed, "Inspector starts closed");
+            var before = Bounds(surface);
+            Click("InspectorOpenButton");
+            Layout(width, height);
+            var overlay = Bounds(Element<Border>("InspectorPanel"));
+            Check(layer.Visibility == Visibility.Visible && before == Bounds(surface), "Open preserves flow bounds");
+            Check(overlay.Right == before.Right && overlay.Top == before.Top && overlay.Height == before.Height
+                && overlay.Left > before.Left, "Panel overlays right side of flow");
+            // Hit-testing, not just intersecting rectangles: the right edge belongs to the drawer.
+            Check(VisualTreeHelper.HitTest(layer, new Point(layer.ActualWidth - 12, 25)) != null
+                && VisualTreeHelper.HitTest(layer, new Point(3, 25)) == null
+                && VisualTreeHelper.HitTest(surface, new Point(3, 25)) != null, "Uncovered workflow stays interactive");
+            Element<ListBox>("StepsList").SelectedIndex = 1;
+            Layout(width, height);
+            Check(before == Bounds(surface) && Element<StackPanel>("InspectorForm").DataContext == group,
+                "Selection updates inspector without reflow");
+            Click("InspectorCloseButton");
+            Layout(width, height);
+            Check(layer.Visibility == Visibility.Collapsed && before == Bounds(surface), "Close preserves flow bounds");
+            var list = Element<ListBox>("StepsList");
+            foreach (var rowName in new[] { "HeaderBorder", "ChildBorder" })
+            {
+                var row = Descendants<Border>(list).First(border => border.Name == rowName);
+                list.RaiseEvent(new System.Windows.Input.MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice,
+                    0, System.Windows.Input.MouseButton.Left) { RoutedEvent = UIElement.PreviewMouseLeftButtonUpEvent, Source = row });
+                Layout(width, height);
+                Check(layer.Visibility == Visibility.Visible && Bounds(surface) == before &&
+                    Element<StackPanel>("InspectorForm").DataContext == row.DataContext, "Click opens properties for " + rowName);
+                Click("InspectorCloseButton");
+            }
+            list.SelectedIndex = 0;
+        }
+        CheckOverlay(1320, 800);
         // This probe lays out an off-screen visual. Caption glyphs normally set their brushes on Loaded.
         foreach (var caption in Descendants<Wpf.Ui.Controls.TitleBarButton>(body))
             caption.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
@@ -73,19 +111,27 @@ internal static class Program
         if (args.Length >= 1)
         {
             Element<Grid>("PagePlans").BeginAnimation(UIElement.OpacityProperty, null);
-            var bitmap = new RenderTargetBitmap(1320, 800, 96, 96, PixelFormats.Pbgra32);
-            bitmap.Render(body);
-            var encoder = new PngBitmapEncoder();
-            encoder.Frames.Add(BitmapFrame.Create(bitmap));
-            using var stream = File.Create(args[0]);
-            encoder.Save(stream);
+            void Capture(string file)
+            {
+                var bitmap = new RenderTargetBitmap(1320, 800, 96, 96, PixelFormats.Pbgra32);
+                bitmap.Render(body);
+                var encoder = new PngBitmapEncoder();
+                encoder.Frames.Add(BitmapFrame.Create(bitmap));
+                using var stream = File.Create(file);
+                encoder.Save(stream);
+            }
+            Capture(Path.ChangeExtension(args[0], ".closed.png"));
+            Click("InspectorOpenButton");
+            Layout(1320, 800);
+            Capture(args[0]);
+            Click("InspectorCloseButton");
         }
         Click("LibraryCloseButton");
         Check(Element<Button>("LibraryOpenButton").Visibility == Visibility.Visible, "Library reopen affordance");
         Click("LibraryOpenButton");
         Check(Element<Border>("PlanLibrary").Visibility == Visibility.Visible, "Library restored");
         Layout(900, 600);
-        Check(Element<Border>("InspectorPanel").Visibility == Visibility.Visible, "Permanent compact inspector");
+        CheckOverlay(900, 600);
         double flowWidth = Element<Border>("WorkflowSurface").ActualWidth;
         window.AppendRecording(plan, new[] { new MacroStep { Type = "MouseClickAt" }, new MacroStep { Type = "KeyTap", Key = "F" } });
         Layout(900, 600);
