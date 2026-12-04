@@ -1,0 +1,51 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- Command outlines share the prototype's 24-unit view box. Panel controls show side and direction. -->
+  <Geometry x:Key="GlyphFlow">M5 3h6v5H5z M13 16h6v5h-6z M8 8v10h5 M8 12h10V4h-3</Geometry>
+  <Geometry x:Key="GlyphPlay">m8 4 12 8-12 8Z</Geometry>
+  <Geometry x:Key="GlyphPause">M8 5v14M16 5v14</Geometry>
+  <Geometry x:Key="GlyphStop">M6 6h12v12H6z</Geometry>
+  <Geometry x:Key="GlyphPlus">M12 5v14M5 12h14</Geometry>
+  <Geometry x:Key="GlyphCheck">m5 12 4 4L19 6</Geometry>
+  <Geometry x:Key="GlyphDown">m5 9 7 7 7-7</Geometry>
+  <Geometry x:Key="GlyphSearch">M10.5 3a7.5 7.5 0 1 0 0 15 7.5 7.5 0 0 0 0-15M16 16l5 5</Geometry>
+  <Geometry x:Key="GlyphClock">M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 7v5l3 2</Geometry>
+  <Geometry x:Key="GlyphImage">M3 3h18v18H3z m0 14 5-5 5 5 3-3 5 5 M15 7h.01</Geometry>
+  <Geometry x:Key="GlyphCloud">M6 19h12a4 4 0 0 0 1-7.9A7 7 0 0 0 5.4 9.4 4.8 4.8 0 0 0 6 19Z</Geometry>
+  <Geometry x:Key="GlyphSettings">M4 7h16M4 17h16M8 4v6M16 14v6</Geometry>
+  <Geometry x:Key="GlyphMoon">M20 14A9 9 0 0 1 10 3a9 9 0 1 0 10 11Z</Geometry>
+  <Geometry x:Key="GlyphSave">M4 3h13l4 4v14H3V3h1 M7 3v6h10V3 M7 21v-8h10v8</Geometry>
+  <Geometry x:Key="GlyphUndo">M8 4 3 9l5 5 M3 9h10a7 7 0 0 1 7 7v3</Geometry>
+  <Geometry x:Key="GlyphUpload">M12 16V3m-5 5 5-5 5 5M4 15v6h16v-6</Geometry>
+  <Geometry x:Key="GlyphDownload">M12 3v13m-5-5 5 5 5-5M4 15v6h16v-6</Geometry>
+  <Geometry x:Key="GlyphBook">M12 5C8 2 4 3 2 4v16c3-2 7-2 10 0 3-2 7-2 10 0V4c-3-1-6-2-10 1Zm0 0v15</Geometry>
+  <Geometry x:Key="GlyphRecord">M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6</Geometry>
+  <Geometry x:Key="GlyphLeftClose">M3 4h18v16H3z M9 4v16 M17 9l-3 3 3 3</Geometry>
+  <Geometry x:Key="GlyphLeftOpen">M3 4h18v16H3z M9 4v16 M14 9l3 3-3 3</Geometry>
+  <Geometry x:Key="GlyphRightClose">M3 4h18v16H3z M15 4v16 M7 9l3 3-3 3</Geometry>
+  <Geometry x:Key="GlyphRightOpen">M3 4h18v16H3z M15 4v16 M10 9l-3 3 3 3</Geometry>
+  <Geometry x:Key="GlyphEdit">M4 16 16 4l4 4L8 20l-5 1Z M14 6l4 4</Geometry>
+  <Geometry x:Key="GlyphUp">m5 15 7-7 7 7</Geometry>
+  <Geometry x:Key="GlyphSun">M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8 M12 2v2m0 16v2M2 12h2m16 0h2M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2</Geometry>
+  <Geometry x:Key="GlyphBatch">M3 4h6v6H3z M13 6h8M13 16h8m-18 0 2 2 4-5</Geometry>
+  <Geometry x:Key="GlyphClear">M4 15l9-11 7 6-9 11H8z M8 11l7 6 M10 21h11</Geometry>
+  <Geometry x:Key="GlyphUploadAll">M9 14V5m-4 4 4-4 4 4M16 13V3m-3 3 3-3 3 3M3 15v6h18v-6</Geometry>
+  <Geometry x:Key="GlyphDownloadAll">M9 3v12m-4-4 4 4 4-4M17 3v10m-3-3 3 3 3-3M3 16v5h18v-5</Geometry>
+  <Geometry x:Key="GlyphBack">m10 5-7 7 7 7 M3 12h18</Geometry>
+  <Geometry x:Key="GlyphReplace">M4 7h14l-3-3m3 3-3 3M20 17H6l3 3m-3-3 3-3</Geometry>
+  <Geometry x:Key="GlyphRefresh">M20 10a8 8 0 1 0-1 8 M20 4v6h-6</Geometry>
+  <Geometry x:Key="GlyphUserPlus">M9 4a3 3 0 1 0 0 6 3 3 0 0 0 0-6M2 20v-2a7 7 0 0 1 14 0v2M19 6v6m-3-3h6</Geometry>
+  <Geometry x:Key="GlyphTrash">M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7</Geometry>
+  <Geometry x:Key="GlyphClose">m6 6 12 12M18 6 6 18</Geometry>
+  <Geometry x:Key="GlyphUser">M12 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8M4 21v-2a8 8 0 0 1 16 0v2</Geometry>
+  <Geometry x:Key="GlyphExit">M10 3H3v18h7M8 12h13m-5-5 5 5-5 5</Geometry>
+  <Geometry x:Key="GlyphLock">M6 10h12v11H6z M8 10V6a4 4 0 0 1 8 0v4</Geometry>
+  <DataTemplate x:Key="CommandGlyph">
+    <Viewbox Width="18" Height="18" IsHitTestVisible="False">
+      <Canvas Width="24" Height="24">
+        <Path Data="{Binding}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+              StrokeThickness="1.65" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+      </Canvas>
+    </Viewbox>
+  </DataTemplate>
+</ResourceDictionary>

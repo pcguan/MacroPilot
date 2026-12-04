@@ -29,10 +29,12 @@ public partial class MainWindow
     {
         bool hide = PlanLibrary.Visibility == Visibility.Visible;
         if (hide) _libraryWidth = LibraryColumn.Width;
-        LibraryColumn.MinWidth = hide ? 0 : 175;
-        LibraryColumn.Width = hide ? new GridLength(0) : _libraryWidth;
+        LibraryColumn.MinWidth = hide ? 36 : 175;
+        LibraryColumn.Width = hide ? new GridLength(36) : _libraryWidth;
         PlanLibrary.Visibility = hide ? Visibility.Collapsed : Visibility.Visible;
         LibrarySplitter.Visibility = PlanLibrary.Visibility;
+        LibraryOpenButton.Visibility = hide ? Visibility.Visible : Visibility.Collapsed;
+        (hide ? LibraryOpenButton : LibraryCloseButton).Focus();
     }
     private bool? _showInspector;
     private bool _fillingInspector;
@@ -40,13 +42,15 @@ public partial class MainWindow
     private void Workspace_SizeChanged(object sender, SizeChangedEventArgs e) => ArrangeInspector();
     private void InspectorToggle_Click(object sender, RoutedEventArgs e)
     {
-        _showInspector = InspectorPanel.Visibility != Visibility.Visible;
+        _showInspector = true;
         ArrangeInspector();
+        InspectorCloseButton.Focus();
     }
     private void InspectorClose_Click(object sender, RoutedEventArgs e)
     {
         _showInspector = false;
         ArrangeInspector();
+        InspectorOpenButton.Focus();
     }
     private void ArrangeInspector()
     {
@@ -58,6 +62,7 @@ public partial class MainWindow
         InspectorPanel.HorizontalAlignment = wide ? HorizontalAlignment.Stretch : HorizontalAlignment.Right;
         InspectorPanel.Width = wide ? double.NaN : 260;
         InspectorPanel.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        InspectorOpenButton.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
         Panel.SetZIndex(InspectorPanel, 2);
     }
     private void ShowInspectorStep(MacroStep? step)

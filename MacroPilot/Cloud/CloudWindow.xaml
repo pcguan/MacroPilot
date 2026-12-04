@@ -19,8 +19,8 @@
       <StackPanel Name="AccountControls">
         <DockPanel Margin="0,0,0,10">
           <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-            <Button Name="PasswordToggle" Style="{StaticResource IconButton}" Content="&#xE72E;" ToolTip="修改密码" Click="PasswordToggle_Click" Visibility="Collapsed"/>
-            <Button Name="LogoutButton" Style="{StaticResource IconButton}" Content="&#xE8AC;" ToolTip="退出账户（保留本地方案）" Click="Logout_Click" Visibility="Collapsed"/>
+            <Button Name="PasswordToggle" Style="{StaticResource IconButton}" Content="{StaticResource GlyphLock}" ContentTemplate="{StaticResource CommandGlyph}" ToolTip="修改密码" Click="PasswordToggle_Click" Visibility="Collapsed"/>
+            <Button Name="LogoutButton" Style="{StaticResource IconButton}" Content="{StaticResource GlyphExit}" ContentTemplate="{StaticResource CommandGlyph}" ToolTip="退出账户（保留本地方案）" Click="Logout_Click" Visibility="Collapsed"/>
           </StackPanel>
           <TextBlock Name="AccountLabel" Text="尚未登录" FontSize="16" VerticalAlignment="Center"/>
         </DockPanel>
@@ -35,8 +35,8 @@
             <PasswordBox Name="PasswordBox" MaxLength="128" ToolTip="10–128 个字符"/>
           </StackPanel>
           <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Bottom">
-            <Button Style="{StaticResource IconButton}" Content="&#xE77B;" ToolTip="登录" Click="Login_Click"/>
-            <Button Style="{StaticResource IconButton}" Content="&#xE710;" ToolTip="注册新账户" Click="Register_Click"/>
+            <Button Style="{StaticResource IconButton}" Content="{StaticResource GlyphUser}" ContentTemplate="{StaticResource CommandGlyph}" ToolTip="登录" Click="Login_Click"/>
+            <Button Style="{StaticResource IconButton}" Content="{StaticResource GlyphUserPlus}" ContentTemplate="{StaticResource CommandGlyph}" ToolTip="注册新账户" Click="Register_Click"/>
           </StackPanel>
         </Grid>
         <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
@@ -47,7 +47,7 @@
           <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
           <StackPanel Margin="0,0,14,0"><TextBlock Text="原密码"/><PasswordBox Name="OldPasswordBox" MaxLength="128" Margin="0,5,0,0"/></StackPanel>
           <StackPanel Grid.Column="1" Margin="0,0,14,0"><TextBlock Text="新密码"/><PasswordBox Name="NewPasswordBox" MaxLength="128" Margin="0,5,0,0"/></StackPanel>
-          <Button Grid.Column="2" Style="{StaticResource IconButton}" Content="&#xE73E;" VerticalAlignment="Bottom" ToolTip="确认修改密码，并使其他设备退出登录" Click="ChangePassword_Click"/>
+          <Button Grid.Column="2" Style="{StaticResource IconButton}" Content="{StaticResource GlyphCheck}" ContentTemplate="{StaticResource CommandGlyph}" VerticalAlignment="Bottom" ToolTip="确认修改密码，并使其他设备退出登录" Click="ChangePassword_Click"/>
         </Grid>
       </StackPanel>
     </Border>
@@ -59,11 +59,9 @@
           <DockPanel Height="34"><TextBlock Text="本地方案" FontSize="16" VerticalAlignment="Center"/></DockPanel>
           <DockPanel Grid.Row="1" Margin="0,8,0,10">
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-              <Button Style="{StaticResource IconButton}" Content="&#xE14C;" ToolTip="全选本地方案" Click="SelectLocalAll_Click"/>
-              <Button Name="UploadSelectedButton" Style="{StaticResource IconButton}" Content="&#xE898;" ToolTip="上传所选本地方案为新的云端方案" Click="UploadNew_Click"/>
-              <Button Name="UploadAllButton" Style="{StaticResource IconButton}" ToolTip="上传全部本地方案为新的云端方案，不覆盖同名方案" Click="UploadAll_Click">
-                <Grid Width="22"><TextBlock Text="&#xE898;" FontSize="14"/><TextBlock Text="&#xE898;" FontSize="14" Margin="8,0,0,0"/></Grid>
-              </Button>
+              <Button Style="{StaticResource IconButton}" Content="{StaticResource GlyphBatch}" ContentTemplate="{StaticResource CommandGlyph}" ToolTip="全选本地方案" Click="SelectLocalAll_Click"/>
+              <Button Name="UploadSelectedButton" Style="{StaticResource IconButton}" Content="{StaticResource GlyphUpload}" ContentTemplate="{StaticResource CommandGlyph}" ToolTip="上传所选本地方案为新的云端方案" Click="UploadNew_Click"/>
+              <Button Name="UploadAllButton" Style="{StaticResource IconButton}" ToolTip="上传全部本地方案为新的云端方案，不覆盖同名方案" Click="UploadAll_Click" Content="{StaticResource GlyphUploadAll}" ContentTemplate="{StaticResource CommandGlyph}"/>
             </StackPanel>
             <TextBlock Name="LocalCount" VerticalAlignment="Center" Foreground="{DynamicResource Muted}"/>
           </DockPanel>
@@ -76,16 +74,14 @@
       <Border Grid.Column="2" Style="{StaticResource Card}" Padding="16">
         <Grid>
           <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-          <DockPanel><Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE72C;" ToolTip="刷新我的云端方案" Click="Refresh_Click"/><TextBlock Text="云端方案" FontSize="16" VerticalAlignment="Center"/></DockPanel>
+          <DockPanel><Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="{StaticResource GlyphRefresh}" ContentTemplate="{StaticResource CommandGlyph}" ToolTip="刷新我的云端方案" Click="Refresh_Click"/><TextBlock Text="云端方案" FontSize="16" VerticalAlignment="Center"/></DockPanel>
           <DockPanel Grid.Row="1" Margin="0,8,0,10">
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-              <Button Style="{StaticResource IconButton}" Content="&#xE14C;" ToolTip="全选云端方案" Click="SelectRemoteAll_Click"/>
-              <Button Name="DownloadSelectedButton" Style="{StaticResource IconButton}" Content="&#xE896;" ToolTip="下载所选云端方案为本地副本" Click="Download_Click"/>
-              <Button Name="DownloadAllButton" Style="{StaticResource IconButton}" ToolTip="下载全部云端方案为本地副本，不覆盖本地方案" Click="DownloadAll_Click">
-                <Grid Width="22"><TextBlock Text="&#xE896;" FontSize="14"/><TextBlock Text="&#xE896;" FontSize="14" Margin="8,0,0,0"/></Grid>
-              </Button>
-              <Button Style="{StaticResource IconButton}" Content="&#xE74E;" ToolTip="用一个本地方案更新一个云端方案（各选一个）" Click="UploadReplace_Click"/>
-              <Button Style="{StaticResource IconButton}" Content="&#xE74D;" ToolTip="删除所选云端方案，不删除本地方案" Click="Delete_Click"/>
+              <Button Style="{StaticResource IconButton}" Content="{StaticResource GlyphBatch}" ContentTemplate="{StaticResource CommandGlyph}" ToolTip="全选云端方案" Click="SelectRemoteAll_Click"/>
+              <Button Name="DownloadSelectedButton" Style="{StaticResource IconButton}" Content="{StaticResource GlyphDownload}" ContentTemplate="{StaticResource CommandGlyph}" ToolTip="下载所选云端方案为本地副本" Click="Download_Click"/>
+              <Button Name="DownloadAllButton" Style="{StaticResource IconButton}" ToolTip="下载全部云端方案为本地副本，不覆盖本地方案" Click="DownloadAll_Click" Content="{StaticResource GlyphDownloadAll}" ContentTemplate="{StaticResource CommandGlyph}"/>
+              <Button Style="{StaticResource IconButton}" Content="{StaticResource GlyphReplace}" ContentTemplate="{StaticResource CommandGlyph}" ToolTip="用一个本地方案更新一个云端方案（各选一个）" Click="UploadReplace_Click"/>
+              <Button Style="{StaticResource IconButton}" Content="{StaticResource GlyphTrash}" ContentTemplate="{StaticResource CommandGlyph}" ToolTip="删除所选云端方案，不删除本地方案" Click="Delete_Click"/>
             </StackPanel>
             <TextBlock Name="RemoteCount" VerticalAlignment="Center" Foreground="{DynamicResource Muted}"/>
           </DockPanel>
@@ -100,8 +96,8 @@
       </Border>
     </Grid>
     <DockPanel Grid.Row="3" Margin="0,12,0,0">
-      <Button Name="ImportButton" DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE73E;" ToolTip="返回并导入已下载的方案副本" Click="Import_Click" Visibility="Collapsed"/>
-      <Button Name="CancelButton" DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE711;" ToolTip="取消当前网络操作" Click="Cancel_Click" Visibility="Collapsed"/>
+      <Button Name="ImportButton" DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="{StaticResource GlyphCheck}" ContentTemplate="{StaticResource CommandGlyph}" ToolTip="返回并导入已下载的方案副本" Click="Import_Click" Visibility="Collapsed"/>
+      <Button Name="CancelButton" DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="{StaticResource GlyphClose}" ContentTemplate="{StaticResource CommandGlyph}" ToolTip="取消当前网络操作" Click="Cancel_Click" Visibility="Collapsed"/>
       <TextBlock Name="StatusLabel" Text="上传与下载均由你手动发起。" TextWrapping="Wrap" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
     </DockPanel>
   </Grid>

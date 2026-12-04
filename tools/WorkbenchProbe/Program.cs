@@ -64,8 +64,8 @@ internal static class Program
         foreach (var caption in Descendants<Wpf.Ui.Controls.TitleBarButton>(body))
             caption.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
         var run = Element<Button>("RunButton");
-        var glyph = Descendants<TextBlock>(run).First(text => text.Text == (string)run.Content);
-        Check(((SolidColorBrush)glyph.Foreground).Color == ((SolidColorBrush)run.Foreground).Color, "Rendered run glyph contrast");
+        var glyph = Descendants<System.Windows.Shapes.Path>(run).Single(path => ReferenceEquals(path.Data, run.Content));
+        Check(((SolidColorBrush)glyph.Stroke).Color == ((SolidColorBrush)run.Foreground).Color, "Rendered run glyph contrast");
 
         if (args.Length >= 1)
         {
@@ -77,8 +77,15 @@ internal static class Program
             using var stream = File.Create(args[0]);
             encoder.Save(stream);
         }
+        Click("LibraryCloseButton");
+        Check(Element<Button>("LibraryOpenButton").Visibility == Visibility.Visible, "Library reopen affordance");
+        Click("LibraryOpenButton");
+        Check(Element<Border>("PlanLibrary").Visibility == Visibility.Visible, "Library restored");
         Layout(900, 600);
         Check(Element<Border>("InspectorPanel").Visibility == Visibility.Collapsed, "Compact inspector");
+        Check(Element<Button>("InspectorOpenButton").Visibility == Visibility.Visible, "Inspector reopen affordance");
+        Click("InspectorOpenButton");
+        Check(Element<Border>("InspectorPanel").Visibility == Visibility.Visible, "Compact inspector opens");
         // Use a clean plan so that navigating also exercises the normal dirty-state guard.
         Element<ListBox>("StepsList").SelectedIndex = 0;
         Click("UndoButton");

@@ -8,7 +8,9 @@
     ExtendsContentIntoTitleBar="True" WindowCornerPreference="Round" WindowBackdropType="None"
     TextOptions.TextFormattingMode="Display" TextOptions.TextRenderingMode="ClearType"
     UseLayoutRounding="True" WindowStartupLocation="CenterScreen" KeyDown="Window_KeyDown" PreviewKeyDown="Window_PreviewKeyDown">
-  <ui:FluentWindow.Resources><local:RowTextWidthConverter x:Key="RowTextWidth"/></ui:FluentWindow.Resources>
+  <ui:FluentWindow.Resources>
+    <local:RowTextWidthConverter x:Key="RowTextWidth"/>
+  </ui:FluentWindow.Resources>
   <Grid Background="{DynamicResource Bg}">
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto" />
@@ -23,33 +25,33 @@
 
     <ui:TitleBar Grid.Row="0" Grid.ColumnSpan="2" Title="键鼠宏助手" ButtonsForeground="{DynamicResource Ink}">
       <ui:TitleBar.Header>
-        <StackPanel Orientation="Horizontal"><TextBlock Text="MacroPilot" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" Margin="10,0,14,0"/><StackPanel Name="GlobalRunControls" Orientation="Horizontal" Visibility="Collapsed"><TextBlock Text="{Binding Text, ElementName=RunStatusText}" VerticalAlignment="Center" Margin="8,0"/><Button Style="{StaticResource IconButton}" ToolTip="暂停" Content="&#xE769;" Click="Pause_Click" IsEnabled="{Binding IsEnabled, ElementName=PauseButton}"/><Button Style="{StaticResource IconButton}" ToolTip="继续" Content="&#xE768;" Click="Resume_Click" IsEnabled="{Binding IsEnabled, ElementName=ResumeButton}"/><Button Style="{StaticResource IconButton}" ToolTip="停止" Content="&#xE71A;" Click="Stop_Click" IsEnabled="{Binding IsEnabled, ElementName=StopButton}"/></StackPanel>
+        <StackPanel Orientation="Horizontal"><TextBlock Text="MacroPilot" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" Margin="10,0,14,0"/><StackPanel Name="GlobalRunControls" Orientation="Horizontal" Visibility="Collapsed"><TextBlock Text="{Binding Text, ElementName=RunStatusText}" VerticalAlignment="Center" Margin="8,0"/><Button Style="{StaticResource IconButton}" ToolTip="暂停" Content="{StaticResource GlyphPause}" ContentTemplate="{StaticResource CommandGlyph}" Click="Pause_Click" IsEnabled="{Binding IsEnabled, ElementName=PauseButton}"/><Button Style="{StaticResource IconButton}" ToolTip="继续" Content="{StaticResource GlyphPlay}" ContentTemplate="{StaticResource CommandGlyph}" Click="Resume_Click" IsEnabled="{Binding IsEnabled, ElementName=ResumeButton}"/><Button Style="{StaticResource IconButton}" ToolTip="停止" Content="{StaticResource GlyphStop}" ContentTemplate="{StaticResource CommandGlyph}" Click="Stop_Click" IsEnabled="{Binding IsEnabled, ElementName=StopButton}"/></StackPanel>
         <Button Name="ThemeToggleButton" HorizontalAlignment="Right" Margin="0,0,8,0" Width="40" Height="32"
-                Style="{StaticResource CaptionButton}" Content="&#xE706;" ToolTip="切换浅色 / 深色主题" Click="ThemeToggle_Click" />
+                Style="{StaticResource CaptionButton}" Content="{StaticResource GlyphMoon}" ContentTemplate="{StaticResource CommandGlyph}" ToolTip="切换浅色 / 深色主题" Click="ThemeToggle_Click" />
       </StackPanel></ui:TitleBar.Header>
     </ui:TitleBar>
 
     <DockPanel Grid.Row="1" Width="76" Margin="4,12,0,12">
       <StackPanel DockPanel.Dock="Bottom">
         <Button Name="NavConfig" Style="{StaticResource NavItem}" Height="58" ToolTip="设置" AutomationProperties.Name="设置" Click="Nav_Click">
-          <StackPanel HorizontalAlignment="Center"><TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="18" HorizontalAlignment="Center" Text="&#xE713;"/><TextBlock HorizontalAlignment="Center" FontSize="12" Text="设置"/></StackPanel>
+          <StackPanel HorizontalAlignment="Center"><ContentPresenter Content="{StaticResource GlyphSettings}" ContentTemplate="{StaticResource CommandGlyph}"/><TextBlock HorizontalAlignment="Center" FontSize="12" Text="设置"/></StackPanel>
         </Button>
         <Button Name="NavOverview" Style="{StaticResource NavItem}" Height="58" ToolTip="关于" AutomationProperties.Name="关于" Click="Nav_Click">
-          <StackPanel HorizontalAlignment="Center"><TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="18" HorizontalAlignment="Center" Text="&#xE946;"/><TextBlock HorizontalAlignment="Center" FontSize="12" Text="关于"/></StackPanel>
+          <StackPanel HorizontalAlignment="Center"><ContentPresenter Content="{StaticResource GlyphBook}" ContentTemplate="{StaticResource CommandGlyph}"/><TextBlock HorizontalAlignment="Center" FontSize="12" Text="关于"/></StackPanel>
         </Button>
       </StackPanel>
       <StackPanel>
-        <Button Name="NavPlans" Style="{StaticResource NavItem}" Height="58" ToolTip="编排" AutomationProperties.Name="编排" Click="Nav_Click">
-          <StackPanel HorizontalAlignment="Center"><TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="18" HorizontalAlignment="Center" Text="&#xE8FD;"/><TextBlock HorizontalAlignment="Center" FontSize="12" Text="编排"/></StackPanel>
+        <Button Name="NavPlans" Style="{StaticResource NavItem}" Height="58" ToolTip="方案" AutomationProperties.Name="方案" Click="Nav_Click">
+          <StackPanel HorizontalAlignment="Center"><ContentPresenter Content="{StaticResource GlyphFlow}" ContentTemplate="{StaticResource CommandGlyph}"/><TextBlock HorizontalAlignment="Center" FontSize="12" Text="方案"/></StackPanel>
         </Button>
         <Button Name="NavRun" Style="{StaticResource NavItem}" Height="58" ToolTip="运行" AutomationProperties.Name="运行" Click="Nav_Click">
-          <StackPanel HorizontalAlignment="Center"><TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="18" HorizontalAlignment="Center" Text="&#xE768;"/><TextBlock HorizontalAlignment="Center" FontSize="12" Text="运行"/></StackPanel>
+          <StackPanel HorizontalAlignment="Center"><ContentPresenter Content="{StaticResource GlyphPlay}" ContentTemplate="{StaticResource CommandGlyph}"/><TextBlock HorizontalAlignment="Center" FontSize="12" Text="运行"/></StackPanel>
         </Button>
         <Button Name="NavAssets" Style="{StaticResource NavItem}" Height="58" ToolTip="素材" AutomationProperties.Name="素材" Click="Nav_Click">
-          <StackPanel HorizontalAlignment="Center"><TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="18" HorizontalAlignment="Center" Text="&#xEB9F;"/><TextBlock HorizontalAlignment="Center" FontSize="12" Text="素材"/></StackPanel>
+          <StackPanel HorizontalAlignment="Center"><ContentPresenter Content="{StaticResource GlyphImage}" ContentTemplate="{StaticResource CommandGlyph}"/><TextBlock HorizontalAlignment="Center" FontSize="12" Text="素材"/></StackPanel>
         </Button>
         <Button Name="NavCloud" Style="{StaticResource NavItem}" Height="58" ToolTip="云端" AutomationProperties.Name="云端" Click="Cloud_Click">
-          <StackPanel HorizontalAlignment="Center"><TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="18" HorizontalAlignment="Center" Text="&#xE753;"/><TextBlock HorizontalAlignment="Center" FontSize="12" Text="云端"/></StackPanel>
+          <StackPanel HorizontalAlignment="Center"><ContentPresenter Content="{StaticResource GlyphCloud}" ContentTemplate="{StaticResource CommandGlyph}"/><TextBlock HorizontalAlignment="Center" FontSize="12" Text="云端"/></StackPanel>
         </Button>
       </StackPanel>
     </DockPanel>
@@ -386,45 +388,38 @@
 
       <!-- ===== 方案 ===== -->
       <Grid Name="PagePlans" Visibility="Collapsed" SizeChanged="Workspace_SizeChanged">
-        <Grid.RowDefinitions>
-          <RowDefinition Height="Auto" />
-          <RowDefinition Height="10" />
-          <RowDefinition Height="*" />
-        </Grid.RowDefinitions>
-        <Grid Grid.Row="2">
+        <Grid>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+          </Grid.RowDefinitions>
           <Grid.ColumnDefinitions>
             <ColumnDefinition Name="LibraryColumn" Width="214" MinWidth="175" MaxWidth="360" />
             <ColumnDefinition Width="8" />
             <ColumnDefinition Width="*" MinWidth="270" />
             <ColumnDefinition Name="InspectorColumn" Width="260" />
           </Grid.ColumnDefinitions>
-          <Border Name="PlanLibrary" Grid.Column="0" Style="{StaticResource Card}" Padding="14">
+          <Border Name="PlanLibrary" Grid.RowSpan="2" Grid.Column="0" Style="{StaticResource Card}" Padding="14">
             <DockPanel>
               <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-                <!-- 两行、图标靠右：第一行「方案」标题 + 基础操作（增删改），第二行功能操作（录制/定时/导入导出） -->
+                <!-- 方案管理与文件操作留在本栏。 -->
                 <DockPanel LastChildFill="False">
                   <TextBlock DockPanel.Dock="Left" Text="方案" FontSize="18" FontWeight="Bold" VerticalAlignment="Center" />
                   <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button Style="{StaticResource IconButton}" Content="&#xE710;" ToolTip="新建方案" Click="NewPlanIcon_Click" />
-                    <Button Style="{StaticResource IconButton}" Content="&#xE70F;" ToolTip="重命名当前方案（双击方案名也可）" Click="RenamePlanIcon_Click" />
-                    <Button Style="{StaticResource IconButton}" Content="&#xE74D;" ToolTip="删除当前方案" Click="DeletePlanIcon_Click" />
+                    <Button Style="{StaticResource IconButton}" Content="{StaticResource GlyphPlus}" ContentTemplate="{StaticResource CommandGlyph}" ToolTip="新建方案" Click="NewPlanIcon_Click" />
+                    <Button Name="LibraryCloseButton" Style="{StaticResource IconButton}" Content="{StaticResource GlyphLeftClose}" ContentTemplate="{StaticResource CommandGlyph}" ToolTip="收起方案列表" AutomationProperties.Name="收起方案列表" Click="LibraryToggle_Click"/>
                   </StackPanel>
                 </DockPanel>
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,2,0,0">
-                  <!-- 录制图标 = 细描边圆环 + 红色小圆心（现代录制按钮范式），比单个实心圆点轻盈 -->
-                  <Button Style="{StaticResource IconButton}" ToolTip="录制新方案：做一遍操作，自动生成动作列表（点击 / 拖动 / 滚轮 / 按键 / 等待）" Click="RecordPlan_Click">
-                    <Grid>
-                      <TextBlock Text="&#xF138;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="16" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                      <TextBlock Text="&#xF137;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="8" Foreground="#E81123" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    </Grid>
-                  </Button>
-                  <Button Style="{StaticResource IconButton}" Content="&#xE823;" ToolTip="定时启动（全局：只让一个方案到点自动运行）" Click="Schedule_Click" />
+                <WrapPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,2,0,0">
+                  <Button Style="{StaticResource IconButton}" ToolTip="录制新方案：做一遍操作，自动生成动作列表（点击 / 拖动 / 滚轮 / 按键 / 等待）" Click="RecordPlan_Click" Content="{StaticResource GlyphRecord}" ContentTemplate="{StaticResource CommandGlyph}"/>
+                  <Button Style="{StaticResource IconButton}" Content="{StaticResource GlyphClock}" ContentTemplate="{StaticResource CommandGlyph}" ToolTip="定时启动（全局：只让一个方案到点自动运行）" Click="Schedule_Click" />
                   <Border Width="1" Margin="4,6" Background="{DynamicResource Line}" />
-                  <Button Style="{StaticResource IconButton}" Content="&#xE896;" ToolTip="导入方案（可多选文件，单方案 / 多方案自动识别）" Click="Import_Click" />
-                  <Button Style="{StaticResource IconButton}" Content="&#xE898;" ToolTip="导出全部方案到一个文件" Click="ExportAll_Click" />
-                </StackPanel>
+                  <Button Style="{StaticResource IconButton}" Content="{StaticResource GlyphDownload}" ContentTemplate="{StaticResource CommandGlyph}" ToolTip="导入方案（可多选文件，单方案 / 多方案自动识别）" Click="Import_Click" />
+                  <Button Style="{StaticResource IconButton}" Content="{StaticResource GlyphUploadAll}" ContentTemplate="{StaticResource CommandGlyph}" ToolTip="导出全部方案到一个文件" Click="ExportAll_Click" />
+                  <Button Name="ExportCurrentButton" Width="32" Height="32" Style="{StaticResource IconButton}" IsEnabled="False" Content="{StaticResource GlyphUpload}" ContentTemplate="{StaticResource CommandGlyph}" ToolTip="仅导出当前方案" Click="ExportCurrent_Click" />
+                </WrapPanel>
               </StackPanel>
-              <Button DockPanel.Dock="Top" HorizontalContentAlignment="Left" Margin="0,0,0,8" Style="{StaticResource GhostButton}" Content="搜索方案…" ToolTip="按名称查找方案" Click="SearchPlan_Click"/>
+              <Button DockPanel.Dock="Top" HorizontalContentAlignment="Left" Margin="0,0,0,8" Style="{StaticResource GhostButton}" ToolTip="按名称查找方案" Click="SearchPlan_Click"><StackPanel Orientation="Horizontal"><ContentPresenter Content="{StaticResource GlyphSearch}" ContentTemplate="{StaticResource CommandGlyph}"/><TextBlock Margin="6,0,0,0" Text="搜索方案…" VerticalAlignment="Center"/></StackPanel></Button>
               <ListBox Name="PlansList" SelectionChanged="PlansList_SelectionChanged" KeyDown="PlansList_KeyDown" AllowDrop="True"
                        MouseDoubleClick="PlansList_MouseDoubleClick"
                        PreviewMouseRightButtonDown="PlansList_PreviewMouseRightButtonDown"
@@ -461,30 +456,21 @@
               </ListBox>
             </DockPanel>
           </Border>
-          <GridSplitter Name="LibrarySplitter" Grid.Column="1" Width="8" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Background="#00FFFFFF" />
-          <Border Name="StepsPanel" Grid.Column="2" Style="{StaticResource Card}" Padding="14">
+          <GridSplitter Grid.RowSpan="2" Name="LibrarySplitter" Grid.Column="1" Width="8" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Background="#00FFFFFF" />
+          <Border Name="StepsPanel" Grid.Row="1" Grid.Column="2" Style="{StaticResource Card}" Padding="14">
             <DockPanel>
-              <Grid DockPanel.Dock="Top" Margin="0,0,0,10">
-                <Grid.ColumnDefinitions>
-                  <ColumnDefinition Width="*" />
-                  <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <TextBlock Text="动作流程" FontSize="18" FontWeight="Bold" VerticalAlignment="Center" />
-                <!-- 循环次数 / 间隔 / 运行条件收进「方案设置」一个窗口，标题栏不再挂一长条输入框 -->
-                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                  <TextBlock Name="PlanSummaryText" VerticalAlignment="Center" Foreground="{DynamicResource Muted}"
-                             FontSize="12" Margin="0,0,8,0" />
-                  <Button Name="PlanSettingsButton" Style="{StaticResource IconButton}" FontSize="16"
-                          Content="&#xE713;" Click="PlanSettings_Click" ToolTip="方案设置（循环次数 / 间隔 / 运行条件）" />
-                </StackPanel>
+              <Grid DockPanel.Dock="Top" Margin="0,0,0,8">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <TextBlock FontWeight="SemiBold" VerticalAlignment="Center" Text="动作流程"/>
+                <WrapPanel Grid.Column="1" HorizontalAlignment="Right">
+                  <Button Name="OpenAddActionButton" Width="34" Height="34" FontSize="16" Foreground="{DynamicResource Accent}" Style="{StaticResource IconButton}" Content="{StaticResource GlyphPlus}" ContentTemplate="{StaticResource CommandGlyph}" ToolTip="添加动作" Click="OpenAddAction_Click" />
+                  <Button Name="BatchButton" Width="34" Height="34" FontSize="16" Style="{StaticResource IconButton}" Content="{StaticResource GlyphBatch}" ContentTemplate="{StaticResource CommandGlyph}" ToolTip="批量操作（多选删除 / 组合）" Click="BatchToggle_Click" />
+                  <Button Name="ExpandAllButton" Width="34" Height="34" FontSize="14" Style="{StaticResource IconButton}" Content="{StaticResource GlyphDown}" ContentTemplate="{StaticResource CommandGlyph}" ToolTip="全部展开" Click="ExpandAllToggle_Click" />
+                  <Button Name="ClearStepsButton" Style="{StaticResource IconButton}" Content="{StaticResource GlyphClear}" ContentTemplate="{StaticResource CommandGlyph}" ToolTip="清空全部动作" Click="ClearSteps_Click" />
+                  <Button Name="UndoButton" Style="{StaticResource IconButton}" Content="{StaticResource GlyphUndo}" ContentTemplate="{StaticResource CommandGlyph}" ToolTip="撤销上一步 (Ctrl+Z)" IsEnabled="False" Click="Undo_Click" />
+                  <Button HorizontalAlignment="Right" Name="InspectorOpenButton" Style="{StaticResource IconButton}" Content="{StaticResource GlyphRightOpen}" ContentTemplate="{StaticResource CommandGlyph}" ToolTip="展开动作属性" AutomationProperties.Name="展开动作属性" Click="InspectorToggle_Click"/>
+                </WrapPanel>
               </Grid>
-              <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10" LastChildFill="False">
-                <Button Name="OpenAddActionButton" DockPanel.Dock="Left" Width="34" Height="34" FontSize="16" Foreground="{DynamicResource Accent}" Style="{StaticResource IconButton}" Content="&#xE710;" ToolTip="添加动作" Click="OpenAddAction_Click" />
-                <Button Name="BatchButton" DockPanel.Dock="Left" Width="34" Height="34" FontSize="16" Style="{StaticResource IconButton}" Content="&#xE762;" ToolTip="批量操作（多选删除 / 组合）" Click="BatchToggle_Click" />
-                <Button Name="ExpandAllButton" DockPanel.Dock="Left" Width="34" Height="34" FontSize="14" Style="{StaticResource IconButton}" Content="&#xE70D;" ToolTip="全部展开" Click="ExpandAllToggle_Click" />
-                <Button Name="ClearStepsButton" DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE894;" ToolTip="清空全部动作" Click="ClearSteps_Click" />
-                <Button Name="UndoButton" DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE7A7;" ToolTip="撤销上一步 (Ctrl+Z)" IsEnabled="False" Click="Undo_Click" />
-              </DockPanel>
               <Border Name="BatchBar" DockPanel.Dock="Top" Visibility="Collapsed" Margin="0,0,0,10" Background="{DynamicResource Highlight}" CornerRadius="6" Padding="10,6">
                 <DockPanel LastChildFill="False">
                   <TextBlock Name="BatchCountText" DockPanel.Dock="Left" VerticalAlignment="Center" Foreground="{DynamicResource Ink}" Text="已选 0 项" />
@@ -659,10 +645,10 @@
               </ListBox>
             </DockPanel>
           </Border>
-          <Border Name="InspectorPanel" Grid.Column="3" Margin="8,0,0,0" Style="{StaticResource Card}" Padding="16">
+          <Border Name="InspectorPanel" Grid.RowSpan="2" Grid.Column="3" Margin="8,0,0,0" Style="{StaticResource Card}" Padding="16">
             <DockPanel>
               <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14">
-                <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE711;" ToolTip="收起动作属性" Click="InspectorClose_Click"/>
+                <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Name="InspectorCloseButton" Content="{StaticResource GlyphRightClose}" ContentTemplate="{StaticResource CommandGlyph}" ToolTip="收起动作属性" Click="InspectorClose_Click"/>
                 <TextBlock Text="动作属性" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center"/>
               </DockPanel>
               <ScrollViewer VerticalScrollBarVisibility="Auto">
@@ -679,44 +665,47 @@
                       <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="8"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                         <TextBox Name="QuickX" AutomationProperties.Name="目标 X" ToolTip="X"/>
                         <TextBox Name="QuickY" Grid.Column="2" AutomationProperties.Name="目标 Y" ToolTip="Y"/>
-                        <Button Grid.Column="3" Style="{StaticResource IconButton}" ToolTip="应用目标坐标" Content="&#xE73E;" Click="ApplyPosition_Click"/>
+                        <Button Grid.Column="3" Style="{StaticResource IconButton}" ToolTip="应用目标坐标" Content="{StaticResource GlyphCheck}" ContentTemplate="{StaticResource CommandGlyph}" Click="ApplyPosition_Click"/>
                       </Grid>
                       <CheckBox Margin="0,12,0,0" Content="拟人化移动" IsChecked="{Binding Humanize,Mode=OneWay}" Click="InspectorHumanize_Click"/>
                     </StackPanel>
                     <StackPanel Name="WaitField" Margin="0,16,0,0" Visibility="Collapsed">
                       <TextBlock Text="等待时长（毫秒）" Margin="0,0,0,6"/>
-                      <DockPanel><Button Name="ApplyWaitButton" DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE73E;" ToolTip="应用等待时长" Click="ApplyWait_Click"/><TextBox Name="QuickWait" AutomationProperties.Name="等待时长（毫秒）"/></DockPanel>
+                      <DockPanel><Button Name="ApplyWaitButton" DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="{StaticResource GlyphCheck}" ContentTemplate="{StaticResource CommandGlyph}" ToolTip="应用等待时长" Click="ApplyWait_Click"/><TextBox Name="QuickWait" AutomationProperties.Name="等待时长（毫秒）"/></DockPanel>
                     </StackPanel>
-                    <DockPanel Margin="0,18,0,0"><Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE70F;" ToolTip="编辑完整动作参数" Click="InspectorEdit_Click"/><TextBlock Text="完整参数与监听" VerticalAlignment="Center"/></DockPanel>
+                    <DockPanel Margin="0,18,0,0"><Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="{StaticResource GlyphEdit}" ContentTemplate="{StaticResource CommandGlyph}" ToolTip="编辑完整动作参数" Click="InspectorEdit_Click"/><TextBlock Text="完整参数与监听" VerticalAlignment="Center"/></DockPanel>
                   </StackPanel>
                 </StackPanel>
               </ScrollViewer>
             </DockPanel>
           </Border>
-          <Border Name="NoPlanPanel" Grid.Column="2" Style="{StaticResource Card}" Padding="28" Visibility="Collapsed">
+          <Border Name="NoPlanPanel" Grid.Row="1" Grid.Column="2" Style="{StaticResource Card}" Padding="28" Visibility="Collapsed">
             <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
               <TextBlock Text="还没有方案" FontSize="24" FontWeight="Bold" HorizontalAlignment="Center" />
               <TextBlock Text="新建方案后即可添加动作。" Foreground="{DynamicResource Muted}" Margin="0,10,0,0" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" />
-              <Button Style="{StaticResource IconButton}" Content="&#xE710;" ToolTip="新建方案" HorizontalAlignment="Center" Click="NewPlanIcon_Click"/>
+              <Button Style="{StaticResource IconButton}" Content="{StaticResource GlyphPlus}" ContentTemplate="{StaticResource CommandGlyph}" ToolTip="新建方案" HorizontalAlignment="Center" Click="NewPlanIcon_Click"/>
             </StackPanel>
           </Border>
-        </Grid>
-        <Border Grid.Row="0" Style="{StaticResource Card}" Padding="14,8">
-          <Grid>
-            <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="*" />
-              <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <StackPanel Grid.Column="1" HorizontalAlignment="Right" Orientation="Horizontal">
-              <Button Style="{StaticResource IconButton}" Content="&#xE8B7;" ToolTip="显示或收起方案列表" Click="LibraryToggle_Click"/>
-              <Button Style="{StaticResource IconButton}" Content="&#xE90F;" ToolTip="显示或收起动作属性" Click="InspectorToggle_Click"/>
-              <Button Name="RunButton" Width="44" Height="36" FontSize="16" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Style="{StaticResource PrimaryButton}" Content="&#xE768;" AutomationProperties.Name="运行当前方案" ToolTip="运行当前方案" Click="Run_Click" />
-              <Button Name="SaveButton" Width="44" Height="40" FontSize="16" Style="{StaticResource IconButton}" IsEnabled="False" Content="&#xE74E;" ToolTip="保存全部方案更改 (Ctrl+S)" Click="Save_Click" />
-              <Button Name="ExportCurrentButton" Width="40" Height="40" Style="{StaticResource IconButton}" IsEnabled="False" Content="&#xE898;" ToolTip="仅导出当前方案" Click="ExportCurrent_Click" />
+          <Grid Name="PlanHeader" Grid.Column="2" Margin="10,2,8,14">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <StackPanel>
+              <TextBlock Text="我的方案 / 本地工作区" FontSize="12" Foreground="{DynamicResource Muted}"/>
+              <TextBlock Text="{Binding SelectedItem.Name, ElementName=PlansList, TargetNullValue=我的方案, FallbackValue=我的方案}" FontSize="24" FontWeight="SemiBold" Margin="0,6,0,4" TextTrimming="CharacterEllipsis"/>
+              <WrapPanel>
+                <TextBlock Name="PlanSummaryText" Foreground="{DynamicResource Muted}" FontSize="12" TextWrapping="Wrap"/>
+                <TextBlock FontSize="12" Margin="10,0,0,0" Foreground="{DynamicResource Muted}" Text="{Binding SelectedItem.Steps.Count, ElementName=PlansList, StringFormat={}{0} 个主动作}"/>
+              </WrapPanel>
             </StackPanel>
-            <StackPanel VerticalAlignment="Center"><TextBlock FontSize="11" Foreground="{DynamicResource Muted}" Text="本地工作区 / 方案编排"/><TextBlock FontSize="21" FontWeight="SemiBold" HorizontalAlignment="Left" MaxWidth="420" TextTrimming="CharacterEllipsis" Text="{Binding SelectedItem.Name, ElementName=PlansList, TargetNullValue=我的方案, FallbackValue=我的方案}"/></StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+              <Button Name="PlanSettingsButton" Style="{StaticResource IconButton}" FontSize="16"
+                          Content="{StaticResource GlyphSettings}" ContentTemplate="{StaticResource CommandGlyph}" Click="PlanSettings_Click" ToolTip="方案设置（循环次数 / 间隔 / 运行条件）" />
+              <Button Name="SaveButton" Width="44" Height="40" FontSize="16" Style="{StaticResource IconButton}" IsEnabled="False" Content="{StaticResource GlyphSave}" ContentTemplate="{StaticResource CommandGlyph}" ToolTip="保存全部方案更改 (Ctrl+S)" Click="Save_Click" />
+              <Button Name="RunButton" Width="44" Height="36" FontSize="16" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Style="{StaticResource PrimaryButton}" Content="{StaticResource GlyphPlay}" ContentTemplate="{StaticResource CommandGlyph}" AutomationProperties.Name="运行当前方案" ToolTip="运行当前方案" Click="Run_Click" />
+            </StackPanel>
           </Grid>
-        </Border>
+          <Button Grid.RowSpan="2" Name="LibraryOpenButton" HorizontalAlignment="Center" VerticalAlignment="Top"
+                  Style="{StaticResource IconButton}" Visibility="Collapsed" Content="{StaticResource GlyphLeftOpen}" ContentTemplate="{StaticResource CommandGlyph}" ToolTip="展开方案列表" Click="LibraryToggle_Click"/>
+        </Grid>
       </Grid>
 
       <Border Name="PageAssets" Style="{StaticResource Card}" Padding="24" Visibility="Collapsed">
@@ -793,7 +782,7 @@
             <DockPanel>
               <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10" LastChildFill="False">
                 <TextBlock DockPanel.Dock="Left" Text="运行日志" FontSize="18" FontWeight="Bold" VerticalAlignment="Center" />
-                <Button DockPanel.Dock="Right" Width="34" Height="34" Style="{StaticResource IconButton}" Content="&#xE894;" ToolTip="清空界面日志（磁盘独立保存；高速过载时会汇总省略记录）" Click="LogClear_Click" />
+                <Button DockPanel.Dock="Right" Width="34" Height="34" Style="{StaticResource IconButton}" Content="{StaticResource GlyphClear}" ContentTemplate="{StaticResource CommandGlyph}" ToolTip="清空界面日志（磁盘独立保存；高速过载时会汇总省略记录）" Click="LogClear_Click" />
               </DockPanel>
               <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
                 <ComboBox Name="LogFilter" Width="128" SelectedIndex="0" SelectionChanged="LogFilter_Changed"><ComboBoxItem Content="全部日志"/><ComboBoxItem Content="警告与错误"/></ComboBox>
@@ -864,18 +853,10 @@
                 <TextBlock Name="RunPlanLoopText" VerticalAlignment="Center" Margin="12,0,0,0" FontWeight="SemiBold" Foreground="{DynamicResource Accent}" />
               </StackPanel>
               <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                <Button Name="BackToPlansButton" Width="40" Height="34" Margin="0,0,10,0" Style="{StaticResource GhostButton}" ToolTip="返回方案（编辑当前方案）" Click="BackToPlans_Click">
-                  <TextBlock Style="{StaticResource BtnText}" FontSize="15" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Text="&#xE72B;" />
-                </Button>
-                <Button Name="PauseButton" Width="40" Height="34" Style="{StaticResource GhostButton}" IsEnabled="False" ToolTip="暂停 (F9)" Click="Pause_Click">
-                  <TextBlock Style="{StaticResource BtnText}" FontSize="15" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Text="&#xE769;" />
-                </Button>
-                <Button Name="ResumeButton" Width="40" Height="34" Style="{StaticResource GhostButton}" IsEnabled="False" ToolTip="继续 (F10)" Click="Resume_Click">
-                  <TextBlock Style="{StaticResource BtnText}" FontSize="15" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Text="&#xE768;" />
-                </Button>
-                <Button Name="StopButton" Width="40" Height="34" Style="{StaticResource DangerButton}" IsEnabled="False" ToolTip="停止 (F11)" Click="Stop_Click">
-                  <TextBlock Style="{StaticResource BtnText}" FontSize="15" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Text="&#xE71A;" />
-                </Button>
+                <Button Name="BackToPlansButton" Width="40" Height="34" Margin="0,0,10,0" Style="{StaticResource GhostButton}" ToolTip="返回方案（编辑当前方案）" Click="BackToPlans_Click" Content="{StaticResource GlyphBack}" ContentTemplate="{StaticResource CommandGlyph}"/>
+                <Button Name="PauseButton" Width="40" Height="34" Style="{StaticResource GhostButton}" IsEnabled="False" ToolTip="暂停 (F9)" Click="Pause_Click" Content="{StaticResource GlyphPause}" ContentTemplate="{StaticResource CommandGlyph}"/>
+                <Button Name="ResumeButton" Width="40" Height="34" Style="{StaticResource GhostButton}" IsEnabled="False" ToolTip="继续 (F10)" Click="Resume_Click" Content="{StaticResource GlyphPlay}" ContentTemplate="{StaticResource CommandGlyph}"/>
+                <Button Name="StopButton" Width="40" Height="34" Style="{StaticResource DangerButton}" IsEnabled="False" ToolTip="停止 (F11)" Click="Stop_Click" Content="{StaticResource GlyphStop}" ContentTemplate="{StaticResource CommandGlyph}"/>
               </StackPanel>
             </Grid>
             <Grid Name="ProgressStrip" Grid.Row="1" Visibility="Collapsed" Margin="20,8,0,0">

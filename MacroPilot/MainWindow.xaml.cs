@@ -229,7 +229,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
     private void UpdateThemeToggle()
     {
         if (ThemeToggleButton != null)
-            ThemeToggleButton.Content = ThemeManager.EffectiveDark ? "" : "";
+            ThemeToggleButton.Content = FindResource(ThemeManager.EffectiveDark ? "GlyphSun" : "GlyphMoon");
     }
 
     // ================= 配置 =================
@@ -1053,7 +1053,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         bool anyCollapsed = groups.All(g => !g.IsExpanded);
         ExpandAllButton.ToolTip = anyCollapsed ? "全部展开" : "折叠(再点折叠更多)";
         // 全部折叠时显示"展开"图标(E70D)，否则显示"折叠"图标(E70E)
-        ExpandAllButton.Content = !anyCollapsed ? "" : "";
+        ExpandAllButton.Content = FindResource(anyCollapsed ? "GlyphDown" : "GlyphUp");
     }
     private void GroupChevron_MouseDown(object sender, MouseButtonEventArgs e)
     {
