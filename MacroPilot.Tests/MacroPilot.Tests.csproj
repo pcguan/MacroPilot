@@ -22,7 +22,7 @@
     <!-- 仅供测试读取生产资源/模板；不会成为本体的发布内容。 -->
     <Content Include="..\MacroPilot\App.xaml" Link="LayoutFixtures\App.xaml" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\MacroPilot\MainWindow.xaml" Link="LayoutFixtures\MainWindow.xaml" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="..\MacroPilot\Cloud\CloudWindow.xaml" Link="LayoutFixtures\CloudWindow.xaml" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\MacroPilot\Cloud\CloudPage.xaml" Link="LayoutFixtures\CloudPage.xaml" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

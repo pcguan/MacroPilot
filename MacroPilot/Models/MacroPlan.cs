@@ -10,6 +10,8 @@ public sealed class MacroPlan : INotifyPropertyChanged, IRunCondition
     private string _name = "新方案";
     public string Name { get => _name; set { if (_name != value) { _name = value; Raise(nameof(Name)); } } }
 
+    public string LocalScheduleId { get; set; } = "";
+
     public int LoopCount { get; set; } = 1;      // 0=无限
     // 动作执行失败时立即暂停（默认开）。例外：动作自身设了「运行失败后」监听 → 失败交由监听处理、不暂停。
     public bool PauseOnFail { get; set; } = true;
@@ -46,7 +48,7 @@ public sealed class MacroPlan : INotifyPropertyChanged, IRunCondition
 
     public ObservableCollection<MacroStep> Steps { get; set; } = new();
 
-    // 仅 UI：本方案是否为当前的定时启动目标（全局单一，显示时区分标记）
+    // 仅 UI：本机是否为该方案配置了定时。
     private bool _isScheduled;
     [JsonIgnore] public bool IsScheduled { get => _isScheduled; set { if (_isScheduled != value) { _isScheduled = value; Raise(nameof(IsScheduled)); } } }
 
@@ -72,6 +74,7 @@ public sealed class MacroPlan : INotifyPropertyChanged, IRunCondition
         var steps = new System.Collections.Generic.List<MacroStep>();
         foreach (var step in source.Steps) steps.Add(step.Clone());
         Name = source.Name;
+        LocalScheduleId = source.LocalScheduleId;
         LoopCount = source.LoopCount;
         LoopDelayMs = source.LoopDelayMs;
         LoopDelayUnit = source.LoopDelayUnit;

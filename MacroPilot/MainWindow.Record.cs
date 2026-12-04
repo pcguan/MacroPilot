@@ -14,12 +14,13 @@ namespace MacroPilot;
 
 /// <summary>
 /// 宏录制：点「录制」→ 主窗口最小化、屏幕顶部出一个固定悬浮条 → 用户在目标程序里做一遍操作 →
-/// 点「完成」→ 事件流经 RecordingCompiler 归纳成动作列表 → 生成未保存的新方案进编辑页。
+/// 点「完成」→ 事件流经 RecordingCompiler 归纳成动作列表 → 追加到录制开始时的方案。
 /// 开始/结束都是手动点按钮（不占热键）；悬浮条固定不可拖动——采集层靠它的矩形排除"点完成这一下"。
 /// </summary>
 public partial class MainWindow
 {
     private readonly InputRecorder _inputRec = new();
+    private MacroPlan? _recordTarget;
     private Window? _recBar;
     private DispatcherTimer? _recBarTimer;
     private bool _restoreAfterRec;   // 录制前主窗口是否可见（从托盘状态开录就不还原）
@@ -27,9 +28,11 @@ public partial class MainWindow
     private void RecordPlan_Click(object sender, RoutedEventArgs e)
     {
         if (!RequireIdle("录制")) return;
-        if (!EnsureCurrentPlanClean()) return;   // 录完要生成"未保存"的新方案，先保证当前最多一个未保存
+        if (_plan == null) return;
 
         if (!_activity.TryBegin(ActivityKind.Recording)) return;
+        _recordTarget = _plan;
+        PagePlans.IsEnabled = false;
         try
         {
         // 悬浮条：固定在主屏顶部居中，不可拖动（采集层按它的矩形排除自身，位置必须整场稳定）
@@ -107,6 +110,7 @@ public partial class MainWindow
 
     private void FinishRecording(bool commit)
     {
+        var target = _recordTarget;
         var events = StopRecording();
         if (_closing) return;
         RestoreAfterRecording();
@@ -115,17 +119,29 @@ public partial class MainWindow
         var steps = RecordingCompiler.Compile(events, ScreenInfo.FromPoint);
         if (steps.Count == 0) { ShowToast("没有录到任何动作"); return; }
 
-        // 与"新建方案"同一套未保存语义：不落盘、脏标记、可撤销，由用户编辑后手动保存
-        string name = "录制的方案";
-        for (int i = 2; _plans.Any(p => p.Name == name); i++) name = $"录制的方案 {i}";
-        var plan = new MacroPlan { Name = name };
-        foreach (var s in steps) plan.Steps.Add(s);
-        AddPlanUnsaved(plan, -1);
-        ShowToast($"录制完成：生成 {steps.Count} 个动作");
+        if (target == null || !_plans.Contains(target)) { ShowToast("录制目标方案已移除"); return; }
+        if (target != _plan && !EnsureCurrentPlanClean()) return;
+        if (target != _plan) SelectPlanWithoutPrompt(target);
+        AppendRecording(target, steps);
+        SetNav(NavPlans, PagePlans);
+        ShowToast($"已向「{target.Name}」追加 {steps.Count} 个动作");
+    }
+
+    internal void AppendRecording(MacroPlan target, System.Collections.Generic.IReadOnlyList<MacroStep> steps)
+    {
+        if (target != _plan || steps.Count == 0) return;
+        PushUndo();
+        foreach (var step in steps) target.Steps.Add(step);
+        RefreshIndices();
+        StepsList.SelectedItem = steps[^1];
+        StepsList.ScrollIntoView(steps[^1]);
+        MarkDirty();
     }
 
     private System.Collections.Generic.List<RecEvent> StopRecording()
     {
+        _recordTarget = null;
+        PagePlans.IsEnabled = true;
         _recBarTimer?.Stop(); _recBarTimer = null;
         var events = _inputRec.Stop();
         var bar = _recBar; _recBar = null;

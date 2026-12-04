@@ -1,13 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
-using System.Windows.Media.Imaging;
 using MacroPilot.Models;
 using MacroPilot.Services;
 
@@ -36,34 +34,12 @@ public partial class MainWindow
         LibraryOpenButton.Visibility = hide ? Visibility.Visible : Visibility.Collapsed;
         (hide ? LibraryOpenButton : LibraryCloseButton).Focus();
     }
-    private bool? _showInspector;
     private bool _fillingInspector;
     private bool _noteSnapshotTaken;
-    private void Workspace_SizeChanged(object sender, SizeChangedEventArgs e) => ArrangeInspector();
-    private void InspectorToggle_Click(object sender, RoutedEventArgs e)
+    private void Workspace_SizeChanged(object sender, SizeChangedEventArgs e)
     {
-        _showInspector = true;
-        ArrangeInspector();
-        InspectorCloseButton.Focus();
-    }
-    private void InspectorClose_Click(object sender, RoutedEventArgs e)
-    {
-        _showInspector = false;
-        ArrangeInspector();
-        InspectorOpenButton.Focus();
-    }
-    private void ArrangeInspector()
-    {
-        if (InspectorColumn == null || InspectorPanel == null) return;
-        bool wide = PagePlans.ActualWidth >= 1000;
-        bool show = _showInspector ?? wide;
-        InspectorColumn.Width = new GridLength(wide && show ? 260 : 0);
-        Grid.SetColumn(InspectorPanel, wide ? 3 : 2);
-        InspectorPanel.HorizontalAlignment = wide ? HorizontalAlignment.Stretch : HorizontalAlignment.Right;
-        InspectorPanel.Width = wide ? double.NaN : 260;
-        InspectorPanel.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-        InspectorOpenButton.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
-        Panel.SetZIndex(InspectorPanel, 2);
+        if (InspectorColumn != null)
+            InspectorColumn.Width = new GridLength(PagePlans.ActualWidth < 1000 ? 218 : 276);
     }
     private void ShowInspectorStep(MacroStep? step)
     {
@@ -80,6 +56,8 @@ public partial class MainWindow
             if (coordinate && step != null)
             {
                 bool legacy = string.IsNullOrEmpty(step.MoveMonitor);
+                TargetMonitorLabel.Text = legacy ? "主显示器" : step.MoveMonitor;
+                UpdateTargetMarker(step);
                 CoordinateLabel.Text = legacy ? "主屏坐标（像素）" : step.MoveMonitor + " · 屏内位置（%）";
                 QuickX.Text = legacy ? step.X.ToString() : (step.MoveNormX * 100).ToString("G12");
                 QuickY.Text = legacy ? step.Y.ToString() : (step.MoveNormY * 100).ToString("G12");
@@ -118,6 +96,15 @@ public partial class MainWindow
         step.NotifyWorkbenchEdit();
         MarkDirty();
     }
+    private void UpdateTargetMarker(MacroStep step)
+    {
+        bool normalized = !string.IsNullOrEmpty(step.MoveMonitor)
+            && double.IsFinite(step.MoveNormX) && double.IsFinite(step.MoveNormY);
+        TargetMarker.Visibility = normalized ? Visibility.Visible : Visibility.Collapsed;
+        if (!normalized) return;
+        Canvas.SetLeft(TargetMarker, 132 * Math.Clamp(step.MoveNormX, 0, 1));
+        Canvas.SetTop(TargetMarker, 54 * Math.Clamp(step.MoveNormY, 0, 1));
+    }
     private void ApplyPosition_Click(object sender, RoutedEventArgs e)
     {
         if (InspectorTarget() is not { Type: "MouseMove" or "MouseClickAt" } step) return;
@@ -140,6 +127,7 @@ public partial class MainWindow
             step.MoveNormX = x / 100;
             step.MoveNormY = y / 100;
         }
+        UpdateTargetMarker(step);
         step.NotifyWorkbenchEdit();
         MarkDirty();
     }
@@ -225,94 +213,6 @@ public partial class MainWindow
             Canvas.SetTop(tile, (screen.Top - top) * scale);
             ScreenLayout.Children.Add(tile);
         }
-    }
-
-    private sealed record AssetReference(string Label, string Image, string? TraceFile = null);
-    private void RefreshAssets()
-    {
-        var assets = new List<AssetReference>();
-        void Add(string label, string image)
-        {
-            if (!string.IsNullOrEmpty(image)) assets.Add(new(label, image));
-        }
-        void Conditions(string label, IRunCondition source)
-        {
-            Add(label, source.RunConditionImage);
-            foreach (var condition in source.RunConditions) Add(label, condition.Image);
-        }
-        foreach (var plan in _plans)
-        {
-            Conditions(plan.Name + " / 方案条件", plan);
-            foreach (var step in MacroStep.Flatten(plan.Steps))
-            {
-                var label = plan.Name + " / " + (string.IsNullOrWhiteSpace(step.Note) ? step.CategoryLabel : step.Note);
-                Add(label, step.ClickImage);
-                Conditions(label + " / 运行条件", step);
-                foreach (var condition in step.UntilConditions) Add(label + " / 结束条件", condition.Image);
-            }
-        }
-        var imageCount = assets.Count;
-        bool unreadable = false;
-        try
-        {
-            if (Directory.Exists(Storage.TraceDir))
-                foreach (string file in Directory.EnumerateFiles(Storage.TraceDir, "mousetrace-*.csv").OrderByDescending(Path.GetFileName))
-                    assets.Add(new AssetReference("轨迹 / " + Path.GetFileNameWithoutExtension(file), "", file));
-        }
-        catch (IOException) { unreadable = true; }
-        catch (UnauthorizedAccessException) { unreadable = true; }
-        AssetList.ItemsSource = assets;
-        AssetSummary.Text = $"方案图片引用 {imageCount} 处  ·  已录制轨迹 {assets.Count - imageCount} 份" + (unreadable ? "  ·  轨迹目录不可读取" : "");
-        AssetList.SelectedIndex = assets.Count > 0 ? 0 : -1;
-    }
-    private void AssetSelection_Changed(object sender, SelectionChangedEventArgs e)
-    {
-        AssetPreview.Source = null;
-        TracePreview.Visibility = Visibility.Collapsed;
-        AssetDescription.Text = "";
-        if (AssetList.SelectedItem is not AssetReference asset) return;
-        AssetDescription.Text = asset.Label;
-        try
-        {
-            if (asset.TraceFile != null)
-            {
-                PreviewTrace(asset.TraceFile);
-                return;
-            }
-            if (ImageStore.Bytes(asset.Image) is not { } bytes) { AssetDescription.Text += " · 图片不可用"; return; }
-            using var stream = new MemoryStream(bytes, false);
-            var preview = new BitmapImage();
-            preview.BeginInit();
-            preview.CacheOption = BitmapCacheOption.OnLoad;
-            preview.DecodePixelWidth = 720;
-            preview.StreamSource = stream;
-            preview.EndInit();
-            preview.Freeze();
-            AssetPreview.Source = preview;
-        }
-        catch (Exception) { AssetDescription.Text += " · 素材无法预览"; }
-    }
-    private void PreviewTrace(string path)
-    {
-        // Only read the beginning of a possibly hours-long recording. The recorder may still own the file.
-        using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-        using var reader = new StreamReader(file);
-        var points = new List<Point>();
-        const int maxSamples = 512;
-        for (var lineNumber = 0; lineNumber < maxSamples + 3 && reader.ReadLine() is { } line; lineNumber++)
-        {
-            var parts = line.Split(',');
-            if (parts.Length >= 4 && int.TryParse(parts[^3], out int x) && int.TryParse(parts[^2], out int y))
-                points.Add(new Point(x, y));
-        }
-        if (points.Count == 0) { AssetDescription.Text += " · 暂无采样"; return; }
-        double left = points.Min(p => p.X), top = points.Min(p => p.Y);
-        double scale = Math.Min(500 / Math.Max(1, points.Max(p => p.X) - left),
-                                310 / Math.Max(1, points.Max(p => p.Y) - top));
-        TraceLine.Points = new System.Windows.Media.PointCollection(
-            points.Select(p => new Point(10 + (p.X - left) * scale, 10 + (p.Y - top) * scale)));
-        TracePreview.Visibility = Visibility.Visible;
-        AssetDescription.Text += $" · 起始 {points.Count} 个采样点";
     }
 
     private void LogFilter_Changed(object sender, SelectionChangedEventArgs e)

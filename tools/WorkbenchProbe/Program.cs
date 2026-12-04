@@ -31,7 +31,8 @@ internal static class Program
         var mouse = new MacroStep { Type = "MouseClickAt", MoveMonitor = "DISPLAY1", MoveNormX = 0.4, MoveNormY = 0.5 };
         var group = new MacroStep { Type = "Group", Children = new() { mouse }, PreRunAction = new MacroStep { Type = "KeyTap", Key = "F" } };
         var plan = new MacroPlan { Name = "每日工作流", Steps = new() { wait, group } };
-        var window = new MainWindow(new MacroDocument(), new ObservableCollection<MacroPlan> { plan });
+        var window = new MainWindow(new MacroDocument(), new ObservableCollection<MacroPlan> { plan },
+            Path.Combine(Path.GetTempPath(), "MacroPilot-probe-" + Guid.NewGuid().ToString("N")));
         T Element<T>(string name) where T : FrameworkElement => (T)window.FindName(name);
         void Click(string name) => Element<Button>(name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         static void Check(bool ok, string name) { if (!ok) throw new InvalidOperationException(name); }
@@ -58,6 +59,8 @@ internal static class Program
             body.Arrange(new Rect(0, 0, width, height));
             body.UpdateLayout();
         }
+        group = plan.Steps[1];
+        group.IsExpanded = true;
         Layout(1320, 800);
         Check(Element<Border>("InspectorPanel").Visibility == Visibility.Visible, "Wide inspector");
         // This probe lays out an off-screen visual. Caption glyphs normally set their brushes on Loaded.
@@ -82,15 +85,22 @@ internal static class Program
         Click("LibraryOpenButton");
         Check(Element<Border>("PlanLibrary").Visibility == Visibility.Visible, "Library restored");
         Layout(900, 600);
-        Check(Element<Border>("InspectorPanel").Visibility == Visibility.Collapsed, "Compact inspector");
-        Check(Element<Button>("InspectorOpenButton").Visibility == Visibility.Visible, "Inspector reopen affordance");
-        Click("InspectorOpenButton");
-        Check(Element<Border>("InspectorPanel").Visibility == Visibility.Visible, "Compact inspector opens");
-        // Use a clean plan so that navigating also exercises the normal dirty-state guard.
-        Element<ListBox>("StepsList").SelectedIndex = 0;
+        Check(Element<Border>("InspectorPanel").Visibility == Visibility.Visible, "Permanent compact inspector");
+        double flowWidth = Element<Border>("WorkflowSurface").ActualWidth;
+        window.AppendRecording(plan, new[] { new MacroStep { Type = "MouseClickAt" }, new MacroStep { Type = "KeyTap", Key = "F" } });
+        Layout(900, 600);
+        Check(plan.Steps.Count == 4 && Element<Border>("WorkflowSurface").ActualWidth == flowWidth, "Append recording without shifting flow");
         Click("UndoButton");
-        Click("NavAssets");
-        Check(Element<Border>("PageAssets").Visibility == Visibility.Visible, "Open asset library");
-        Console.WriteLine("WorkbenchProbe passed: compiled shell, selection, inline edit, wait, undo, paths, two sizes, assets.");
+        Check(plan.Steps.Count == 2 && plan.Steps[0].DurationMs == 3000, "Undo recording as one edit");
+        Check(window.FindName("NavAssets") == null && window.FindName("NavCloud") != null, "Navigation destinations");
+        Click("UndoButton"); // revert the original note before leaving the editor
+        Click("NavCloud");
+        var host = Element<ContentControl>("PageCloud");
+        Check(host.Visibility == Visibility.Visible && host.Content is MacroPilot.Cloud.CloudPage, "Cloud embedded in main navigation");
+        var firstCloudView = host.Content;
+        Click("NavPlans");
+        Click("NavCloud");
+        Check(ReferenceEquals(host.Content, firstCloudView), "Cloud page state survives navigation");
+        Console.WriteLine("WorkbenchProbe passed: compiled shell, selection, inline edit, wait, undo, paths, two sizes, append recording and undo.");
     }
 }

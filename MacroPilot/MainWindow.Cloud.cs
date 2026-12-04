@@ -2,25 +2,37 @@ using System.Collections.Generic;
 using System.Windows;
 using MacroPilot.Cloud;
 using MacroPilot.Models;
-using MacroPilot.Services;
 
 namespace MacroPilot;
 
 public partial class MainWindow
 {
+    private CloudPage? _cloudPage;
     private void Cloud_Click(object sender, RoutedEventArgs e)
     {
-        if (_startingRun || _runner is { IsRunning: true })
-        { ShowToast("请在方案停止后管理云端方案。"); return; }
-        if (!EnsureCurrentPlanClean()) return;
-        var window = new CloudWindow(new List<MacroPlan>(_plans), _plan) { Owner = this };
-        window.ShowDialog();
-        if (window.Downloaded.Count > 0)
+        if (PageCloud.Visibility == Visibility.Visible) return;
+        if (PagePlans.Visibility == Visibility.Visible && !EnsureCurrentPlanClean()) return;
+        _cloudPage ??= new CloudPage(_plans, _plan, ImportCloudCopies, _cloudProfileDirectory);
+        PageCloud.Content = _cloudPage;
+        SetNav(NavCloud, PageCloud);
+    }
+
+    private void ImportCloudCopies(List<MacroPlan> copies)
+    {
+        if (PageCloud.Visibility == Visibility.Visible && _activity.IsIdle)
+            AddPlansUnsaved(copies);
+        else
         {
-            // Same as file import: add a separate unsaved copy, with undo and explicit local save.
-            AddPlansUnsaved(window.Downloaded);
-            SetNav(NavPlans, PagePlans);
-            ShowToast($"已导入 {window.Downloaded.Count} 个本地副本，请检查屏幕与目标窗口配置后保存。原方案未被覆盖。");
+            // A transfer can finish after navigation. Preserve the foreground editor and its undo stack.
+            foreach (var plan in copies)
+            {
+                plan.LocalScheduleId = "";
+                plan.SavedSnapshot = null;
+                plan.Dirty = true;
+                _plans.Add(plan);
+            }
+            RefreshSaveState();
         }
+        ShowToast($"已添加 {copies.Count} 个本地副本，可在方案页保存");
     }
 }

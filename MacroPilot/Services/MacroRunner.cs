@@ -14,6 +14,7 @@ public sealed class MacroRunner
 {
     private readonly IInputBackend _backend;
     private CancellationTokenSource? _cts;
+    private DateTime? _windowEnd;
     private readonly ManualResetEventSlim _gate = new(true); // set=运行，reset=暂停
     private Task? _task;
     private volatile bool _running;
@@ -52,7 +53,7 @@ public sealed class MacroRunner
 
     public MacroRunner(IInputBackend backend) => _backend = backend;
 
-    public void Start(MacroPlan plan, int execDelayMs, double jitterMs = 0)
+    public void Start(MacroPlan plan, int execDelayMs, double jitterMs = 0, DateTime? windowEnd = null)
     {
         if (IsRunning) return;
         _cts = new CancellationTokenSource();
@@ -62,7 +63,11 @@ public sealed class MacroRunner
         _jitterMs = Math.Max(0, jitterMs);
         _pauseOnFail = plan.PauseOnFail;
         _activeLogDetail = LogDetail == RunLogDetail.Important ? RunLogDetail.Important : RunLogDetail.Detailed;
-        var ct = _cts.Token;
+        _windowEnd = windowEnd;
+        var cancellation = _cts;
+        var ct = cancellation.Token;
+        // Capture this run's token source. An old deadline cannot stop a later run.
+        var deadline = windowEnd.HasValue ? new RunDeadline(cancellation, windowEnd.Value) : null;
         _running = true; // 后台第一条动作也可立即暂停，不依赖 Task.Run 返回赋值的时序。
         _task = Task.Run(() =>
         {
@@ -131,6 +136,7 @@ public sealed class MacroRunner
             catch (Exception ex) { reason = "Error"; EmitLog("Error", $"执行异常：{ex.Message}"); }
             finally
             {
+                deadline?.Dispose();
                 PreciseTimer.EndHighResolution();
                 DisposeTemplateCache();
                 _expressionCache.Clear();
@@ -169,6 +175,7 @@ public sealed class MacroRunner
         ct.ThrowIfCancellationRequested();
         if (!_gate.IsSet) _gate.Wait(ct);
         ct.ThrowIfCancellationRequested();
+        if (_windowEnd is { } end && DateTime.Now >= end) throw new OperationCanceledException(ct);
     }
 
     // 状态上下文：当前轮 _lap、顶层 _si/_total、组合子项 _ci/_cn。进度条表示"当前动作"的完成度（等待=倒计时，瞬时动作=100%）。

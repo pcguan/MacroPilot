@@ -128,10 +128,12 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
 
     // Construct the editor from a document. Desktop startup (devices, tray, scheduling,
     // storage recovery and updates) belongs to the public application entry point.
-    internal MainWindow(MacroDocument doc, ObservableCollection<MacroPlan> plans)
+    private readonly string? _cloudProfileDirectory;
+    internal MainWindow(MacroDocument doc, ObservableCollection<MacroPlan> plans, string? cloudProfileDirectory = null)
     {
         _doc = doc;
         _plans = plans;
+        _cloudProfileDirectory = cloudProfileDirectory;
         _loading = true;
         InitializeComponent();
         QuickNote.LostKeyboardFocus += (_, _) =>
@@ -176,20 +178,19 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         UIElement? target = sender == NavOverview ? PageOverview :
             sender == NavConfig ? PageConfig :
             sender == NavPlans ? PagePlans :
-            sender == NavAssets ? PageAssets : sender == NavRun ? PageRun : null;
+            sender == NavRun ? PageRun : null;
         if (target != PagePlans && PagePlans.Visibility == Visibility.Visible && !EnsureCurrentPlanClean()) return;
 
         if (sender == NavOverview) { SetNav(NavOverview, PageOverview); RefreshAvailabilityUI(false); }
         else if (sender == NavConfig) { SetNav(NavConfig, PageConfig); RefreshScreenLayout(); RefreshAvailabilityUI(false); }
         else if (sender == NavPlans) SetNav(NavPlans, PagePlans);
-        else if (sender == NavAssets) { RefreshAssets(); SetNav(NavAssets, PageAssets); }
         else if (sender == NavRun) SetNav(NavRun, PageRun);
     }
 
     private void SetNav(Button nav, UIElement page)
     {
-        foreach (var b in new[] { NavOverview, NavConfig, NavPlans, NavRun, NavAssets }) b.Tag = b == nav ? "active" : null;
-        PageAssets.Visibility = page == PageAssets ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var b in new[] { NavOverview, NavConfig, NavPlans, NavRun, NavCloud }) b.Tag = b == nav ? "active" : null;
+        PageCloud.Visibility = page == PageCloud ? Visibility.Visible : Visibility.Collapsed;
         PageOverview.Visibility = page == PageOverview ? Visibility.Visible : Visibility.Collapsed;
         PageConfig.Visibility = page == PageConfig ? Visibility.Visible : Visibility.Collapsed;
         PagePlans.Visibility = page == PagePlans ? Visibility.Visible : Visibility.Collapsed;
@@ -603,6 +604,14 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         _undo.Clear(); UndoButton.IsEnabled = false;
         _plans.Clear();
         foreach (var p in loaded.Plans) _plans.Add(p);
+        _doc.PlanSchedules = loaded.PlanSchedules;
+        _doc.ScheduledPlan = loaded.ScheduledPlan;
+        _doc.ScheduleMode = loaded.ScheduleMode;
+        _doc.ScheduleSecondOfDay = loaded.ScheduleSecondOfDay;
+        _doc.ScheduleDays = loaded.ScheduleDays;
+        _doc.ScheduleOnceAt = loaded.ScheduleOnceAt;
+        _doc.ScheduleConflict = loaded.ScheduleConflict;
+        RefreshScheduleMark();
         SnapshotAllPlans();                  // 以加载内容为已保存基准
         if (_plans.Count > 0) PlansList.SelectedIndex = 0; else ShowNoPlan();
         RefreshSaveState();
@@ -697,6 +706,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
     // 新增方案：不落盘、标记为"未保存"（SavedSnapshot 留空 → 脏），由用户手动保存或退出时统一保存。
     private void AddPlanUnsaved(MacroPlan p, int index)
     {
+        p.LocalScheduleId = "";
         if (index < 0 || index > _plans.Count) _plans.Add(p); else _plans.Insert(index, p);
         SelectPlanWithoutPrompt(p);    // 新建入口已处理保存；结构撤销项在切换后入栈
         p.SavedSnapshot = null;
@@ -814,6 +824,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             RefreshSaveState();
             return;
         }
+        RemoveScheduleFor(del);
         if (!_plans.Any(p => p.Name == del.Name)) ClearScheduleIfPlan(del.Name);   // 同名目标仍存在时保留定时
         SelectPlanWithoutPrompt(_plans.FirstOrDefault());
     }
@@ -1165,12 +1176,13 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
     private bool _startingRun;
     private bool RequireIdle(string operation)
     {
+        if (operation == "更改数据目录" && _cloudPage?.IsBusy == true) { ShowToast("请等待云端操作完成再更改数据目录"); return false; }
         if (_activity.IsIdle && !_closing) return true;
         ShowToast($"当前正在运行、录制或更新，暂不能{operation}");
         return false;
     }
     private bool _minimizedForRun;   // 本次运行是否为悬浮窗把本体最小化了（结束时据此恢复）
-    private async void RunPlan(MacroPlan plan, string displayName)
+    private async void RunPlan(MacroPlan plan, string displayName, DateTime? windowEnd = null)
     {
         if (_closing || !_activity.TryBegin(ActivityKind.StartingRun)) return;
         _startingRun = true;
@@ -1196,6 +1208,11 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         {
             AddLog("Error", $"输出设备打开失败：{backend.Describe}");
             SetNav(NavRun, PageRun); SetRunStatus("Error", "设备打开失败"); return;
+        }
+        if (windowEnd <= DateTime.Now)
+        {
+            AddLog("Warning", $"定时窗口已结束，跳过「{displayName}」");
+            return;
         }
         _backend = backend; openingBackend = null;
 
@@ -1236,7 +1253,8 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         StartRunUiTimer();
         EnableHotkeys();        // 仅在方案执行期间独占 F9/F10/F11 + 挂低级键盘钩子；OnRunFinished 里注销
         _activity.RunStarted();
-        _runner.Start(plan, _doc.ExecutionDelayMs, _doc.TimingJitterEnabled ? _doc.TimingJitterMs : 0);
+        _scheduledRunEnd = windowEnd;
+        _runner.Start(plan, _doc.ExecutionDelayMs, _doc.TimingJitterEnabled ? _doc.TimingJitterMs : 0, windowEnd);
         }
         catch (Exception ex)
         {
@@ -1465,16 +1483,12 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             if (serial) AddLog("Info", "已释放串口（已让给其它软件）。");
         }
         // Interrupt 策略：本次是被定时打断的，结束后拉起待运行的定时方案（延后一拍，避开当前结束流程）。
+        _scheduledRunEnd = null;
         bool restartingSchedule = _pendingScheduled != null;
-        if (_pendingScheduled is { } ps)
+        if (_pendingScheduled is { } pending)
         {
             _pendingScheduled = null;
-            Dispatcher.BeginInvoke(new Action(() =>
-            {
-                if (ps.Steps.Count == 0) return;
-                AddLog("Info", $"⏰ 定时启动：{ps.Name}");
-                RunPlan(BuildRunPlan(ps), ps.Name);
-            }), System.Windows.Threading.DispatcherPriority.Background);
+            Dispatcher.BeginInvoke(new Action(() => LaunchScheduled(pending)));
         }
         // 运行期最小化/下沉，结束才抬起。
         // 【必须区分两件事】"把程序自己最小化的窗口还回来" 与 "结束后是否抢前台"：
@@ -1929,7 +1943,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
     // 批量加入未保存方案：只在最后切换一次选中项，避免逐个切换时对上一个未保存的导入方案反复弹"保存？"。
     private void AddPlansUnsaved(List<MacroPlan> list)
     {
-        foreach (var p in list) { _plans.Add(p); p.SavedSnapshot = null; RecomputeDirty(p); }
+        foreach (var p in list) { p.LocalScheduleId = ""; _plans.Add(p); p.SavedSnapshot = null; RecomputeDirty(p); }
         SelectPlanWithoutPrompt(list[^1]);   // Import 入口已处理旧编辑，新增项保持未保存
         PlansList.Items.Refresh();
         SaveButton.IsEnabled = true;
@@ -2172,6 +2186,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
     private async System.Threading.Tasks.Task DownloadAndRun(Services.UpdateInfo info)
     {
         if (_updateBusy || _closing) return;
+        if (_cloudPage?.IsBusy == true) { ShowToast("请等待云端操作结束再更新"); return; }
         if (_activity.Kind is ActivityKind.Recording or ActivityKind.StartingRun)
         { ShowToast("请先结束录制或等待设备启动完成，再更新"); return; }
         if (_runner is { IsRunning: true })
@@ -2278,6 +2293,16 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
     {
         if (_closeReady) { base.OnClosing(e); return; }
         if (_closing) { e.Cancel = true; return; }
+        if (_cloudPage != null)
+        {
+            var drain = _cloudPage.CancelAndDrainAsync();
+            if (!drain.IsCompleted)
+            {
+                e.Cancel = true;
+                _ = CloseAfterCloudAsync(drain);
+                return;
+            }
+        }
         // 更新流程已经检查过未保存方案，不再重复弹窗阻塞更新助手。
         if (!_updatingNow && !EnsureCurrentPlanClean()) { e.Cancel = true; return; }
         // Shutdown 会忽略 Cancel，必须在首次关闭就派发 Closing，让窗口几何有机会保存。
@@ -2286,6 +2311,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         if (e.Cancel) return;
         _closing = true;
         _activity.Close();
+        _cloudPage?.Dispose();
         _updateCancellation?.Cancel();
         _updateProgress?.Close();
         StopRecording();
@@ -2295,6 +2321,16 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         IsEnabled = false; // 收尾期间不再接受新的编辑，避免保存检查后又产生未保存修改。
         e.Cancel = true;
         _logShutdownTask = FinishClosingAsync();
+    }
+
+    private bool _waitingForCloud;
+    private async System.Threading.Tasks.Task CloseAfterCloudAsync(System.Threading.Tasks.Task drain)
+    {
+        if (_waitingForCloud) return;
+        _waitingForCloud = true;
+        try { await drain; }
+        finally { _waitingForCloud = false; }
+        if (!_closing) Close();
     }
 
     private async System.Threading.Tasks.Task FinishClosingAsync()

@@ -446,12 +446,6 @@ public sealed class MacroStep : INotifyPropertyChanged, IRunCondition
     private static string ButtonCn(string b) => b switch { "Left" => "左键", "Right" => "右键", "Middle" => "中键", _ => b };
 
     public event PropertyChangedEventHandler? PropertyChanged;
-    [JsonIgnore] public string CategoryGlyph => Type switch
-    {
-        "Group" => "\uE8B7", "Wait" => "\uE823", "KeyTap" or "TextInput" => "\uE765",
-        "MouseClickImage" or "MouseMoveImage" => "\uEB9F", "ActivateWindow" => "\uE737",
-        "Jump" => "\uE72A", _ => "\uE962",
-    };
     [JsonIgnore] public string CategoryLabel => Type switch
     {
         "Group" => "组合", "Wait" => "等待", "KeyTap" => "键盘按键", "TextInput" => "输入文本",

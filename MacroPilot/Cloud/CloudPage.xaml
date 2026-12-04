@@ -1,10 +1,8 @@
-<Window x:Class="MacroPilot.Cloud.CloudWindow"
+<UserControl x:Class="MacroPilot.Cloud.CloudPage"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="账户与云端方案" Width="1020" Height="720" MinWidth="860" MinHeight="520"
-        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
         Background="{DynamicResource Bg}" Foreground="{DynamicResource Ink}">
-  <Grid Margin="24">
+  <Grid Margin="12">
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto"/>
       <RowDefinition Height="Auto"/>
@@ -41,7 +39,7 @@
         </Grid>
         <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
           <CheckBox Name="RememberPasswordBox" Content="保存密码" Margin="0,0,24,0" Click="LoginOptions_Click" ToolTip="仅在本机按当前 Windows 用户加密保存，取消勾选立即删除已保存密码"/>
-          <CheckBox Name="AutoLoginBox" Content="自动登录" Click="LoginOptions_Click" ToolTip="打开云端窗口时自动恢复登录；保存密码后可在会话过期时自动重新登录"/>
+          <CheckBox Name="AutoLoginBox" Content="自动登录" Click="LoginOptions_Click" ToolTip="进入云端页时自动恢复登录；保存密码后可在会话过期时自动重新登录"/>
         </StackPanel>
         <Grid Name="PasswordForm" Visibility="Collapsed" Margin="0,10,0,0">
           <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -96,9 +94,8 @@
       </Border>
     </Grid>
     <DockPanel Grid.Row="3" Margin="0,12,0,0">
-      <Button Name="ImportButton" DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="{StaticResource GlyphCheck}" ContentTemplate="{StaticResource CommandGlyph}" ToolTip="返回并导入已下载的方案副本" Click="Import_Click" Visibility="Collapsed"/>
       <Button Name="CancelButton" DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="{StaticResource GlyphClose}" ContentTemplate="{StaticResource CommandGlyph}" ToolTip="取消当前网络操作" Click="Cancel_Click" Visibility="Collapsed"/>
       <TextBlock Name="StatusLabel" Text="上传与下载均由你手动发起。" TextWrapping="Wrap" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
     </DockPanel>
   </Grid>
-</Window>
+</UserControl>

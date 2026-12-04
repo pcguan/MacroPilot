@@ -14,20 +14,22 @@
       <SolidColorBrush x:Key="Bg" Color="#F4F2EE" />
       <SolidColorBrush x:Key="Panel" Color="#FFFEFA" />
       <SolidColorBrush x:Key="Ink" Color="#1F2933" />
-      <SolidColorBrush x:Key="Muted" Color="#5A6472" />
+      <SolidColorBrush x:Key="Muted" Color="#706C63" />
       <SolidColorBrush x:Key="Subtext" Color="#6B7280" />
       <SolidColorBrush x:Key="Accent" Color="#75634D" />
       <SolidColorBrush x:Key="AccentDark" Color="#6F604C" />
-      <SolidColorBrush x:Key="Line" Color="#E7DED0" />
+      <SolidColorBrush x:Key="Line" Color="#E5E1D9" />
       <SolidColorBrush x:Key="ButtonBg" Color="#E8E0D4" />
       <SolidColorBrush x:Key="ButtonHover" Color="#DCD2C2" />
       <SolidColorBrush x:Key="Field" Color="#FFFFFF" />
       <SolidColorBrush x:Key="LogBg" Color="#FFF8EE" />
+      <SolidColorBrush x:Key="InputBadgeBg" Color="#EAF0F5"/>
+      <SolidColorBrush x:Key="InputBadgeInk" Color="#45667E"/>
       <SolidColorBrush x:Key="Highlight" Color="#FFE3A8" />
       <SolidColorBrush x:Key="OnDanger" Color="White" />
       <SolidColorBrush x:Key="OnAccent" Color="White" />
       <SolidColorBrush x:Key="Hover" Color="#1A75634D" />
-      <SolidColorBrush x:Key="Selected" Color="#3875634D" />
+      <SolidColorBrush x:Key="Selected" Color="#EDE7DC" />
       <SolidColorBrush x:Key="AccentBg" Color="#2475634D" />
       <SolidColorBrush x:Key="Success" Color="#15803D" />
       <SolidColorBrush x:Key="Danger" Color="#B91C1C" />

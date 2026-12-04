@@ -40,6 +40,28 @@
   <Geometry x:Key="GlyphUser">M12 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8M4 21v-2a8 8 0 0 1 16 0v2</Geometry>
   <Geometry x:Key="GlyphExit">M10 3H3v18h7M8 12h13m-5-5 5 5-5 5</Geometry>
   <Geometry x:Key="GlyphLock">M6 10h12v11H6z M8 10V6a4 4 0 0 1 8 0v4</Geometry>
+  <Geometry x:Key="ActionPointer">M5 3 19 13 12 14 9 21Z</Geometry>
+  <Geometry x:Key="ActionKeyboard">M3 6h18v12H3z M6 9h1m3 0h1m3 0h1m3 0h.1 M6 14h12</Geometry>
+  <Geometry x:Key="ActionGroup">M3 7V5h6l2 3h10v12H3Z</Geometry>
+  <Geometry x:Key="ActionWindow">M3 4h18v16H3z M3 8h18</Geometry>
+  <Geometry x:Key="ActionJump">M3 12h17m-6-6 6 6-6 6</Geometry>
+  <DataTemplate x:Key="ActionBadge">
+    <Border Name="Tile" Width="34" Height="34" CornerRadius="8" Background="{DynamicResource InputBadgeBg}">
+      <Viewbox Width="18" Height="18"><Canvas Width="24" Height="24">
+        <Path Name="Symbol" Data="{StaticResource ActionPointer}" Stroke="{DynamicResource InputBadgeInk}" StrokeThickness="1.65" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+      </Canvas></Viewbox>
+    </Border>
+    <DataTemplate.Triggers>
+      <DataTrigger Binding="{Binding Type}" Value="Wait"><Setter TargetName="Symbol" Property="Data" Value="{StaticResource GlyphClock}"/><Setter TargetName="Tile" Property="Background" Value="{DynamicResource WarningBg}"/><Setter TargetName="Symbol" Property="Stroke" Value="{DynamicResource Warning}"/></DataTrigger>
+      <DataTrigger Binding="{Binding Type}" Value="KeyTap"><Setter TargetName="Symbol" Property="Data" Value="{StaticResource ActionKeyboard}"/></DataTrigger>
+      <DataTrigger Binding="{Binding Type}" Value="TextInput"><Setter TargetName="Symbol" Property="Data" Value="{StaticResource ActionKeyboard}"/></DataTrigger>
+      <DataTrigger Binding="{Binding Type}" Value="Group"><Setter TargetName="Symbol" Property="Data" Value="{StaticResource ActionGroup}"/><Setter TargetName="Tile" Property="Background" Value="{DynamicResource ButtonBg}"/><Setter TargetName="Symbol" Property="Stroke" Value="{DynamicResource Accent}"/></DataTrigger>
+      <DataTrigger Binding="{Binding Type}" Value="Jump"><Setter TargetName="Symbol" Property="Data" Value="{StaticResource ActionJump}"/><Setter TargetName="Tile" Property="Background" Value="{DynamicResource ButtonBg}"/><Setter TargetName="Symbol" Property="Stroke" Value="{DynamicResource Accent}"/></DataTrigger>
+      <DataTrigger Binding="{Binding Type}" Value="ActivateWindow"><Setter TargetName="Symbol" Property="Data" Value="{StaticResource ActionWindow}"/></DataTrigger>
+      <DataTrigger Binding="{Binding Type}" Value="MouseClickImage"><Setter TargetName="Symbol" Property="Data" Value="{StaticResource GlyphImage}"/><Setter TargetName="Tile" Property="Background" Value="{DynamicResource SuccessBg}"/><Setter TargetName="Symbol" Property="Stroke" Value="{DynamicResource Success}"/></DataTrigger>
+      <DataTrigger Binding="{Binding Type}" Value="MouseMoveImage"><Setter TargetName="Symbol" Property="Data" Value="{StaticResource GlyphImage}"/><Setter TargetName="Tile" Property="Background" Value="{DynamicResource SuccessBg}"/><Setter TargetName="Symbol" Property="Stroke" Value="{DynamicResource Success}"/></DataTrigger>
+    </DataTemplate.Triggers>
+  </DataTemplate>
   <DataTemplate x:Key="CommandGlyph">
     <Viewbox Width="18" Height="18" IsHitTestVisible="False">
       <Canvas Width="24" Height="24">

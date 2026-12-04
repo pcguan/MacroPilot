@@ -1,255 +1,246 @@
 using System;
+using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Media;
+using System.Windows.Threading;
 using MacroPilot.Models;
 using MacroPilot.Services;
 
 namespace MacroPilot;
 
-/// <summary>
-/// 定时启动（全局单一：整个程序只允许一个方案定时）。两种模式二选一：
-///   Daily = 每日定时（时:分:秒 + 可选星期，重复）；Once = 指定时间（年月日时分秒，只跑一次，须晚于当前时间）。
-/// 精确到秒：0.5s 轮询。到点若正在运行则跳过并记日志；Once 触发或错过后自动清除。
-/// </summary>
 public partial class MainWindow
 {
-    private System.Windows.Threading.DispatcherTimer? _scheduleTimer;
-    private string _lastFiredDay = "";   // Daily 每天只触发一次：记上次触发日期 yyyy-MM-dd
-
+    private DispatcherTimer? _scheduleTimer;
+    private DateTime _lastScheduleCheck = DateTime.Now.AddMinutes(-1);
+    private DateTime? _scheduledRunEnd;
+    private readonly Dictionary<MacroPlan, PlanSchedule> _schedules = new();
+    private sealed record ScheduledLaunch(MacroPlan Plan, PlanSchedule Rule, DateTime? End);
+    private ScheduledLaunch? _pendingScheduled;
     internal static readonly string[] WeekCn = { "日", "一", "二", "三", "四", "五", "六" };
-
-    internal static string DaysText(int days) => days == 0 || days == 0x7F ? "每天"
+    internal static string DaysText(int days) => days is 0 or 127 ? "每天"
         : string.Join(" ", Enumerable.Range(0, 7).Where(i => (days & (1 << i)) != 0).Select(i => "周" + WeekCn[i]));
 
     private void StartScheduleTimer()
     {
-        _scheduleTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+        _scheduleTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
         _scheduleTimer.Tick += (_, _) => CheckSchedule();
         _scheduleTimer.Start();
     }
 
-    // 给每个方案打上"是否为当前定时目标"的标记（列表里显示时钟）。
-    private void RefreshScheduleMark()
+    private PlanSchedule? ReadLegacySchedule()
     {
-        bool on = _doc.ScheduleMode is "Daily" or "Once" && !string.IsNullOrEmpty(_doc.ScheduledPlan);
-        foreach (var p in _plans) p.IsScheduled = on && p.Name == _doc.ScheduledPlan;
+        var first = new DateTime(2000, 1, 1);
+        if (_doc.ScheduleMode == "Daily" && _doc.ScheduleSecondOfDay is >= 0 and < 86400)
+            return new(first.AddSeconds(_doc.ScheduleSecondOfDay), null, true,
+                _doc.ScheduleDays == 0 ? 127 : _doc.ScheduleDays, _doc.ScheduleConflict == "Interrupt");
+        if (_doc.ScheduleMode == "Once" && DateTime.TryParse(_doc.ScheduleOnceAt, out var at))
+            return new(at, null, false, 0, _doc.ScheduleConflict == "Interrupt");
+        return null;
     }
 
-    // 删除方案时若删的正是定时目标，清掉定时设置。
-    private void ClearScheduleIfPlan(string planName)
+    private void RefreshScheduleMark()
     {
-        if (_doc.ScheduleMode != "" && _doc.ScheduledPlan == planName)
+        _schedules.Clear();
+        _doc.PlanSchedules ??= new();
+        foreach (var plan in _plans)
         {
-            _doc.ScheduleMode = ""; _doc.ScheduledPlan = "";
-            PersistSettings(); RefreshScheduleMark();
+            if (!string.IsNullOrEmpty(plan.LocalScheduleId) && _doc.PlanSchedules.TryGetValue(plan.LocalScheduleId, out var rule) && rule is { IsValid: true })
+                _schedules[plan] = rule;
+            plan.IsScheduled = _schedules.ContainsKey(plan);
         }
+        var legacy = _plans.FirstOrDefault(p => p.Name == _doc.ScheduledPlan);
+        if (legacy != null && !_schedules.ContainsKey(legacy) && ReadLegacySchedule() is { IsValid: true } old)
+        {
+            old.LastStart = _doc.LegacyLastStart;
+            legacy.IsScheduled = true;
+            _schedules[legacy] = old;
+        }
+    }
+
+    private void ClearScheduleIfPlan(string name)
+    {
+        if (_doc.ScheduledPlan != name) return;
+        _doc.ScheduleMode = ""; _doc.ScheduledPlan = ""; _doc.LegacyLastStart = null;
+        PersistSettings();
+        RefreshScheduleMark();
+    }
+
+    private void RemoveScheduleFor(MacroPlan plan)
+    {
+        _schedules.Remove(plan);
+        if (!string.IsNullOrEmpty(plan.LocalScheduleId) && _doc.PlanSchedules.Remove(plan.LocalScheduleId)) PersistSettings();
     }
 
     private void CheckSchedule()
     {
-        if (string.IsNullOrEmpty(_doc.ScheduleMode) || string.IsNullOrEmpty(_doc.ScheduledPlan)) return;
         var now = DateTime.Now;
-
-        if (_doc.ScheduleMode == "Daily")
+        var previous = _lastScheduleCheck;
+        _lastScheduleCheck = now;
+        foreach (var (plan, rule) in _schedules)
         {
-            if (_doc.ScheduleDays != 0 && (_doc.ScheduleDays & (1 << (int)now.DayOfWeek)) == 0) return;   // 星期不匹配
-            int nowSec = now.Hour * 3600 + now.Minute * 60 + now.Second;
-            int diff = nowSec - _doc.ScheduleSecondOfDay;
-            string today = now.ToString("yyyy-MM-dd");
-            if (diff >= 0 && diff <= 1 && _lastFiredDay != today)   // 命中该秒（含 1s 容差），当天只触发一次
+            if (rule.Due(previous, now) is not { } start) continue;
+            var last = rule.LastStart;
+            var legacy = _doc.ScheduleMode != "" && (string.IsNullOrEmpty(plan.LocalScheduleId) || !_doc.PlanSchedules.ContainsKey(plan.LocalScheduleId));
+            rule.LastStart = start;
+            if (legacy) _doc.LegacyLastStart = start;
+            // Record consumption before launching: restarting the client cannot launch this occurrence twice.
+            if (!Storage.SaveSettings(_doc))
             {
-                _lastFiredDay = today;
-                FireSchedule();
+                rule.LastStart = last;
+                if (legacy) _doc.LegacyLastStart = last;
+                AddLog("Error", $"无法保存定时触发记录，已跳过「{plan.Name}」");
+                continue;
             }
-        }
-        else if (_doc.ScheduleMode == "Once")
-        {
-            if (!DateTime.TryParse(_doc.ScheduleOnceAt, out var at)) { ClearOnce(); return; }
-            double past = (now - at).TotalSeconds;
-            if (past < 0) return;                          // 还没到
-            if (past <= 60) FireSchedule();                // 到点（60s 宽限，防本体刚好错过一两秒）
-            else AddLog("Warning", $"⏰ 指定时间 {at:yyyy-MM-dd HH:mm:ss} 已过（本体当时可能未运行），已取消。");
-            ClearOnce();                                   // 一次性：无论触发/错过都清除
+            var launch = new ScheduledLaunch(plan, rule, rule.EndFor(start));
+            if (_activity.Kind == ActivityKind.Running &&
+                (rule.Interrupt || _scheduledRunEnd <= now))
+            {
+                _pendingScheduled = launch;
+                _runner?.Stop();
+                continue;
+            }
+            LaunchScheduled(launch);
         }
     }
 
-    private void ClearOnce()
+    private void LaunchScheduled(ScheduledLaunch launch)
     {
-        _doc.ScheduleMode = ""; _doc.ScheduledPlan = ""; _doc.ScheduleOnceAt = "";
-        PersistSettings(); RefreshScheduleMark();
-    }
-
-    private MacroPlan? _pendingScheduled;   // Interrupt 策略下：停止当前后待运行的定时方案
-
-    private void FireSchedule()
-    {
-        var plan = _plans.FirstOrDefault(p => p.Name == _doc.ScheduledPlan);
-        if (plan == null) { AddLog("Warning", $"⏰ 定时方案「{_doc.ScheduledPlan}」不存在，已跳过。"); return; }
-        if (plan.Steps.Count == 0) { AddLog("Warning", $"⏰ 定时方案「{plan.Name}」没有动作，已跳过。"); return; }
-        if (_activity.Kind is Services.ActivityKind.Recording or Services.ActivityKind.Updating or Services.ActivityKind.Closing)
-        { AddLog("Warning", $"⏰ 定时「{plan.Name}」到点，但正在录制、更新或退出，已跳过。"); return; }
-        if (_startingRun)
-        { AddLog("Warning", $"⏰ 定时「{plan.Name}」到点，但设备仍在启动，已跳过。"); return; }
-        if (_runner is { IsRunning: true })
+        if (!_plans.Contains(launch.Plan) || !_schedules.TryGetValue(launch.Plan, out var current)
+            || current != launch.Rule || launch.End <= DateTime.Now) return;
+        if (!_activity.IsIdle || launch.Plan.Steps.Count == 0)
         {
-            if (_doc.ScheduleConflict == "Interrupt")
-            {
-                AddLog("Warning", $"⏰ 定时「{plan.Name}」到点，停止当前运行并改跑定时。");
-                _pendingScheduled = plan;
-                _runner?.Stop();   // 结束后由 OnRunFinished 拉起 _pendingScheduled
-            }
-            else AddLog("Warning", $"⏰ 定时「{plan.Name}」到点但正在运行，已忽略本次。");
+            AddLog("Warning", $"定时「{launch.Plan.Name}」已跳过：工作台正忙或方案为空。");
             return;
         }
-        AddLog("Info", $"⏰ 定时启动：{plan.Name}");
-        RunPlan(BuildRunPlan(plan), plan.Name);
+        AddLog("Info", $"定时启动「{launch.Plan.Name}」");
+        RunPlan(BuildRunPlan(launch.Plan), launch.Plan.Name, launch.End);
     }
 
-    // ================= 定时启动设置对话框（全局单一）=================
     private void Schedule_Click(object sender, RoutedEventArgs e)
     {
-        if (_plans.Count == 0) { ThemedDialog.Show("请先创建方案。", "定时启动"); return; }
-        ShowScheduleDialog();
-    }
+        if (_plan is not { } target || !RequireIdle("设置定时")) return;
+        _schedules.TryGetValue(target, out var existing);
+        var now = DateTime.Now;
+        var initial = existing?.Start ?? now.AddMinutes(1);
+        var end = existing?.End ?? initial.AddHours(1);
+        var win = MakeDialog("方案定时");
+        var panel = new StackPanel();
+        var mode = new ComboBox { ItemsSource = new[] { "关闭定时", "指定日期一次", "按星期重复" }, SelectedIndex = existing == null ? 0 : existing.Weekly ? 2 : 1 };
+        panel.Children.Add(GroupCard(target.Name, mode));
 
-    private void ShowScheduleDialog()
-    {
-        var win = MakeDialog("定时启动");
-        var grid = new Grid { Margin = new Thickness(20, 20, 6, 20) };
-        grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        var sp = new StackPanel();
-        var scroller = MakeScrollHost(sp); Grid.SetRow(scroller, 0); grid.Children.Add(scroller);
-
-        Brush Muted() => (Brush)FindResource("Muted");
-
-        // ---- 目标方案 ----
-        var planCombo = new ComboBox { Height = 32, Margin = new Thickness(0, 0, 0, 4) };
-        foreach (var p in _plans) planCombo.Items.Add(p.Name);
-        planCombo.SelectedItem = _plans.Any(p => p.Name == _doc.ScheduledPlan) ? _doc.ScheduledPlan : _plans[0].Name;
-        sp.Children.Add(GroupCard("目标方案",
-            new TextBlock { Text = "全局只允许一个方案定时启动。", Foreground = Muted(), FontSize = 12, Margin = new Thickness(0, 0, 0, 8) },
-            planCombo));
-
-        // ---- 模式（二选一 + 关闭）----
-        var rbOff = new RadioButton { Content = "关闭", GroupName = "sched", Margin = new Thickness(0, 0, 0, 8) };
-        var rbDaily = new RadioButton { Content = "每日定时（到点重复运行）", GroupName = "sched", Margin = new Thickness(0, 0, 0, 8) };
-        var rbOnce = new RadioButton { Content = "指定时间（到点运行一次）", GroupName = "sched" };
-
-        // Daily 明细：时:分:秒 + 星期
-        ComboBox NumCombo(int count) { var c = new ComboBox { Width = 60, Height = 32 }; for (int i = 0; i < count; i++) c.Items.Add(i.ToString("00")); return c; }
-        var dH = NumCombo(24); var dM = NumCombo(60); var dS = NumCombo(60);
-        int cur = _doc.ScheduleSecondOfDay;
-        dH.SelectedIndex = Math.Clamp(cur / 3600, 0, 23); dM.SelectedIndex = Math.Clamp(cur / 60 % 60, 0, 59); dS.SelectedIndex = Math.Clamp(cur % 60, 0, 59);
-        var dTime = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 0) };
-        dTime.Children.Add(new TextBlock { Text = "时间", Width = 40, VerticalAlignment = VerticalAlignment.Center, FontSize = 13 });
-        void AddColon(StackPanel row) => row.Children.Add(new TextBlock { Text = ":", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 4, 0) });
-        dTime.Children.Add(dH); AddColon(dTime); dTime.Children.Add(dM); AddColon(dTime); dTime.Children.Add(dS);
-        var dayChecks = new CheckBox[7];
-        var dayRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
-        dayRow.Children.Add(new TextBlock { Text = "星期", Width = 40, VerticalAlignment = VerticalAlignment.Center, FontSize = 13 });
-        for (int d = 0; d < 7; d++)
-        {
-            var c = new CheckBox { Content = WeekCn[d], IsChecked = _doc.ScheduleDays == 0 || (_doc.ScheduleDays & (1 << d)) != 0, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
-            dayChecks[d] = c; dayRow.Children.Add(c);
-        }
-        var dailyPanel = new StackPanel { Margin = new Thickness(0, 6, 0, 0) };
-        dailyPanel.Children.Add(dTime); dailyPanel.Children.Add(dayRow);
-
-        // Once 明细：日期 + 时:分:秒
-        var datePick = new DatePicker { Width = 150, Height = 32, SelectedDate = DateTime.Today };
-        var oH = NumCombo(24); var oM = NumCombo(60); var oS = NumCombo(60);
-        if (_doc.ScheduleMode == "Once" && DateTime.TryParse(_doc.ScheduleOnceAt, out var onceAt) && onceAt > DateTime.Now)
-        {
-            datePick.SelectedDate = onceAt.Date; oH.SelectedIndex = onceAt.Hour; oM.SelectedIndex = onceAt.Minute; oS.SelectedIndex = onceAt.Second;
-        }
-        else { var t = DateTime.Now.AddMinutes(1); oH.SelectedIndex = t.Hour; oM.SelectedIndex = t.Minute; oS.SelectedIndex = t.Second; }
-        var oTimeRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
-        oTimeRow.Children.Add(new TextBlock { Text = "日期", Width = 40, VerticalAlignment = VerticalAlignment.Center, FontSize = 13 });
-        oTimeRow.Children.Add(datePick);
-        var oClock = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
-        oClock.Children.Add(new TextBlock { Text = "时间", Width = 40, VerticalAlignment = VerticalAlignment.Center, FontSize = 13 });
-        oClock.Children.Add(oH); AddColon(oClock); oClock.Children.Add(oM); AddColon(oClock); oClock.Children.Add(oS);
-        var oncePanel = new StackPanel { Margin = new Thickness(0, 6, 0, 0) };
-        oncePanel.Children.Add(oTimeRow); oncePanel.Children.Add(oClock);
-        oncePanel.Children.Add(new TextBlock { Text = "必须晚于当前时间；到点运行一次后自动关闭。", Foreground = Muted(), FontSize = 12, Margin = new Thickness(0, 8, 0, 0) });
-
-        Border Wrap(UIElement child) => new()
-        {
-            BorderBrush = (Brush)FindResource("Accent"), BorderThickness = new Thickness(2, 0, 0, 0),
-            CornerRadius = new CornerRadius(0, 6, 6, 0), Padding = new Thickness(12, 6, 0, 4), Margin = new Thickness(2, 0, 0, 6), Child = child,
-        };
-        var dailyWrap = Wrap(dailyPanel);
-        var onceWrap = Wrap(oncePanel);
-
+        var date = new DatePicker { SelectedDate = existing?.Weekly == true && initial < now ? now.Date : initial.Date };
+        TextBox Clock(DateTime t) => new() { Text = t.ToString("HH:mm:ss"), Width = 100, HorizontalAlignment = HorizontalAlignment.Left };
+        var startClock = Clock(initial);
+        var endDate = new DatePicker { SelectedDate = end.Date };
+        var endClock = Clock(end);
+        var unlimited = new CheckBox { Content = "结束时间不限", IsChecked = existing != null && existing.End == null, Margin = new Thickness(0, 8, 0, 8) };
+        var dates = new StackPanel();
+        dates.Children.Add(FieldLabel("开始日期")); dates.Children.Add(date);
+        dates.Children.Add(FieldLabel("开始时间")); dates.Children.Add(startClock);
+        var weekdays = new WrapPanel { Margin = new Thickness(0, 8, 0, 8) };
+        var checks = WeekCn.Select((name, i) => new CheckBox { Content = "周" + name, Margin = new Thickness(0, 4, 10, 4),
+            IsChecked = existing?.Weekly != true || (existing.Days & (1 << i)) != 0 }).ToArray();
+        foreach (var check in checks) weekdays.Children.Add(check);
+        dates.Children.Add(weekdays);
+        dates.Children.Add(unlimited);
+        var endFields = new StackPanel();
+        endFields.Children.Add(endDate);
+        endFields.Children.Add(FieldLabel("结束时间")); endFields.Children.Add(endClock);
+        dates.Children.Add(endFields);
+        var note = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0) };
+        dates.Children.Add(note);
+        var interval = GroupCard("可运行时间段", dates);
+        panel.Children.Add(interval);
+        var conflict = new ComboBox { ItemsSource = new[] { "已有运行时跳过", "停止已有运行后启动" }, SelectedIndex = existing?.Interrupt == true ? 1 : 0 };
+        var busy = GroupCard("开始时工作台已有方案运行", conflict);
+        panel.Children.Add(busy);
         void Refresh()
         {
-            dailyWrap.Visibility = rbDaily.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
-            onceWrap.Visibility = rbOnce.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+            interval.Visibility = busy.Visibility = mode.SelectedIndex == 0 ? Visibility.Collapsed : Visibility.Visible;
+            weekdays.Visibility = mode.SelectedIndex == 2 ? Visibility.Visible : Visibility.Collapsed;
+            endFields.Visibility = unlimited.IsChecked == true ? Visibility.Collapsed : Visibility.Visible;
+            endDate.Visibility = mode.SelectedIndex == 2 ? Visibility.Collapsed : Visibility.Visible;
+            note.Text = unlimited.IsChecked == true ? "按方案自身逻辑结束。此时间段没有结束边界。" :
+                mode.SelectedIndex == 2 ? "结束时间早于开始时间时跨至次日。到点强制停止。" : "到达结束日期与时间时强制停止。";
         }
-        rbOff.Checked += (_, _) => Refresh(); rbDaily.Checked += (_, _) => Refresh(); rbOnce.Checked += (_, _) => Refresh();
-        (_doc.ScheduleMode switch { "Daily" => rbDaily, "Once" => rbOnce, _ => rbOff }).IsChecked = true;
-
-        var modeInner = new StackPanel();
-        modeInner.Children.Add(rbOff);
-        modeInner.Children.Add(rbDaily); modeInner.Children.Add(dailyWrap);
-        modeInner.Children.Add(rbOnce); modeInner.Children.Add(onceWrap);
-        sp.Children.Add(GroupCard("方式", modeInner));
-
-        // ---- 到点冲突处理 ----
-        var conflictCombo = new ComboBox { Height = 32 };
-        conflictCombo.Items.Add("忽略本次定时");           // Ignore
-        conflictCombo.Items.Add("停止当前，改跑定时");     // Interrupt
-        conflictCombo.SelectedIndex = _doc.ScheduleConflict == "Interrupt" ? 1 : 0;
-        sp.Children.Add(GroupCard("到点时已有方案在运行",
-            new TextBlock { Text = "定时到点，但此刻正好有方案在跑时怎么办。", Foreground = Muted(), FontSize = 12, Margin = new Thickness(0, 0, 0, 8) },
-            conflictCombo));
-
-        var okBtn = new Button { Content = "确定", Width = 88, Height = 36, IsDefault = true, Style = (Style)FindResource("PrimaryButton"), Margin = new Thickness(0, 0, 10, 0) };
-        var cancelBtn = new Button { Content = "取消", Width = 88, Height = 36, IsCancel = true, Style = (Style)FindResource("GhostButton") };
-        var bar = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
-        bar.Children.Add(okBtn); bar.Children.Add(cancelBtn);
-        var footer = new Border { BorderBrush = (Brush)FindResource("Line"), BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(0, 12, 14, 0), Child = bar };
-        Grid.SetRow(footer, 1); grid.Children.Add(footer);
-
-        okBtn.Click += (_, _) =>
+        Refresh();
+        mode.SelectionChanged += (_, _) => Refresh();
+        unlimited.Checked += (_, _) => Refresh(); unlimited.Unchecked += (_, _) => Refresh();
+        var ok = new Button { Content = "保存定时", IsDefault = true, Style = (Style)FindResource("PrimaryButton") };
+        var cancel = new Button { Content = "取消", IsCancel = true };
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
+        buttons.Children.Add(ok); buttons.Children.Add(cancel);
+        var layout = new DockPanel { Margin = new Thickness(20) };
+        DockPanel.SetDock(buttons, Dock.Bottom); layout.Children.Add(buttons); layout.Children.Add(MakeScrollHost(panel));
+        win.Content = layout;
+        ok.Click += (_, _) =>
         {
             try
             {
-                if (rbOff.IsChecked == true) { _doc.ScheduleMode = ""; _doc.ScheduledPlan = ""; }
-                else
+                PlanSchedule? rule = null;
+                if (mode.SelectedIndex != 0)
                 {
-                    var planName = planCombo.SelectedItem as string;
-                    if (string.IsNullOrEmpty(planName)) throw new InvalidOperationException("请选择目标方案。");
-                    if (rbDaily.IsChecked == true)
+                    static TimeSpan ReadTime(TextBox field)
                     {
-                        int mask = 0; for (int k = 0; k < 7; k++) if (dayChecks[k].IsChecked == true) mask |= (1 << k);
-                        if (mask == 0) throw new InvalidOperationException("请至少选择一个星期（或全选＝每天）。");
-                        _doc.ScheduleMode = "Daily";
-                        _doc.ScheduleSecondOfDay = dH.SelectedIndex * 3600 + dM.SelectedIndex * 60 + dS.SelectedIndex;
-                        _doc.ScheduleDays = (mask == 0x7F) ? 0 : mask;
-                        _lastFiredDay = "";   // 重置，允许今天再次触发
+                        if (!TimeSpan.TryParseExact(field.Text.Trim(), new[] { @"hh\:mm", @"hh\:mm\:ss" }, CultureInfo.InvariantCulture, out var value))
+                            throw new InvalidOperationException("时间格式为 HH:mm 或 HH:mm:ss。");
+                        return value;
                     }
-                    else   // Once
+                    bool weekly = mode.SelectedIndex == 2;
+                    var start = (date.SelectedDate ?? throw new InvalidOperationException("请选择开始日期。")).Date + ReadTime(startClock);
+                    if (!weekly && start <= DateTime.Now) throw new InvalidOperationException("一次性定时须晚于当前时间。");
+                    DateTime? until = null;
+                    if (unlimited.IsChecked != true)
                     {
-                        var date = datePick.SelectedDate ?? DateTime.Today;
-                        var at = date.Date.AddHours(oH.SelectedIndex).AddMinutes(oM.SelectedIndex).AddSeconds(oS.SelectedIndex);
-                        if (at <= DateTime.Now) throw new InvalidOperationException("指定时间不能早于当前时间。");
-                        _doc.ScheduleMode = "Once";
-                        _doc.ScheduleOnceAt = at.ToString("yyyy-MM-ddTHH:mm:ss");
+                        var finish = (weekly ? start.Date : endDate.SelectedDate ?? throw new InvalidOperationException("请选择结束日期。")) + ReadTime(endClock);
+                        if (weekly && finish < start) finish = finish.AddDays(1);
+                        until = finish;
                     }
-                    _doc.ScheduledPlan = planName;
+                    int days = 0;
+                    for (int i = 0; i < 7; i++) if (checks[i].IsChecked == true) days |= 1 << i;
+                    rule = new(start, until, weekly, days, conflict.SelectedIndex == 1);
+                    if (!rule.IsValid) throw new InvalidOperationException("请检查星期选择与起止时间，结束必须晚于开始。");
                 }
-                _doc.ScheduleConflict = conflictCombo.SelectedIndex == 1 ? "Interrupt" : "Ignore";
-                PersistSettings();
-                RefreshScheduleMark();
-                win.DialogResult = true;
+                if (StoreSchedule(target, rule)) win.DialogResult = true;
             }
-            catch (Exception ex) { ThemedDialog.Show(ex.Message, "设置失败", MessageBoxButton.OK, MessageBoxImage.Exclamation); }
+            catch (Exception ex) { ThemedDialog.Show(ex.Message, "定时设置", MessageBoxButton.OK, MessageBoxImage.Warning); }
         };
-        win.Content = grid;
         win.ShowDialog();
+    }
+
+    private bool StoreSchedule(MacroPlan target, PlanSchedule? rule)
+    {
+        if (!_plans.Contains(target) || _plan != target || !RequireIdle("设置定时")) return false;
+        var clash = _schedules.FirstOrDefault(pair => pair.Key != target && rule?.Overlaps(pair.Value, DateTime.Now) == true);
+        if (clash.Key != null)
+        {
+            ThemedDialog.Show($"与方案「{clash.Key.Name}」的定时时间段重叠。请调整时间后再保存。", "定时冲突", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return false;
+        }
+        if (rule != null && string.IsNullOrEmpty(target.LocalScheduleId))
+        {
+            if (!EnsureCurrentPlanClean() || _plan != target) return false;
+            target.LocalScheduleId = Guid.NewGuid().ToString("N");
+            if (!Save()) { target.LocalScheduleId = ""; RecomputeDirty(target); return false; }
+        }
+        var before = _doc.PlanSchedules;
+        var updated = new Dictionary<string, PlanSchedule>(before);
+        if (rule == null) updated.Remove(target.LocalScheduleId ?? "");
+        else updated[target.LocalScheduleId] = rule;
+        var legacy = PlanSnapshot.IsScheduledTarget(_doc, target, _plans);
+        var oldMode = _doc.ScheduleMode;
+        if (legacy) _doc.ScheduleMode = "";
+        _doc.PlanSchedules = updated;
+        if (!Storage.SaveSettings(_doc))
+        {
+            _doc.PlanSchedules = before;
+            _doc.ScheduleMode = oldMode;
+            ThemedDialog.Show("定时设置未能保存，已保留原设置。", "保存失败");
+            return false;
+        }
+        RefreshScheduleMark();
+        return true;
     }
 }

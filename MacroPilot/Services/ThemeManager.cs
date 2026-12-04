@@ -20,17 +20,19 @@ public static class ThemeManager
         ["Bg"]         = (Hex("#F4F2EE"), Hex("#191A1B")),
         ["Panel"]      = (Hex("#FFFEFA"), Hex("#232425")),
         ["Ink"]        = (Hex("#1F2933"), Hex("#EDEEF0")),
-        ["Muted"]      = (Hex("#5A6472"), Hex("#B4B6BA")),
+        ["Muted"]      = (Hex("#706C63"), Hex("#B4B6BA")),
         // 说明性辅助文字：比 Muted 略亮/略深，保证暗色下对比度(无障碍)又与主标题分层。
         ["Subtext"]    = (Hex("#6B7280"), Hex("#C5C7CB")),
         ["Accent"]     = (Hex("#75634D"), Hex("#B8BABD")),
         ["AccentDark"] = (Hex("#6F604C"), Hex("#CDD0D3")),
         ["OnDanger"]   = (Colors.White, Hex("#211619")),
-        ["Line"]       = (Hex("#E7DED0"), Hex("#3C3E41")),
+        ["Line"]       = (Hex("#E5E1D9"), Hex("#3C3E41")),
         ["ButtonBg"]   = (Hex("#E8E0D4"), Hex("#303235")),
         ["ButtonHover"]= (Hex("#DCD2C2"), Hex("#393B3E")),
         ["Field"]      = (Hex("#FFFFFF"), Hex("#2C2D2F")),
         ["LogBg"]      = (Hex("#FFF8EE"), Hex("#1C1D1F")),
+        ["InputBadgeBg"] = (Hex("#EAF0F5"), Hex("#2B3842")),
+        ["InputBadgeInk"] = (Hex("#45667E"), Hex("#A3C3DC")),
         ["Highlight"]  = (Hex("#FFE3A8"), Hex("#264236")),
         ["Success"]    = (Hex("#15803D"), Hex("#83C6A3")),
         ["Danger"]     = (Hex("#B91C1C"), Hex("#ED979B")),
@@ -67,7 +69,7 @@ public static class ThemeManager
         var accent = dark ? Palette["Accent"].Dark : Palette["Accent"].Light;
         SetBrush(res, "OnAccent", Luminance(accent) < 0.6 ? Colors.White : Hex("#1F2933"));
         SetBrush(res, "Hover", Color.FromArgb((byte)(dark ? 40 : 28), accent.R, accent.G, accent.B));
-        SetBrush(res, "Selected", Color.FromArgb((byte)(dark ? 72 : 56), accent.R, accent.G, accent.B));
+        SetBrush(res, "Selected", dark ? Color.FromArgb(72, accent.R, accent.G, accent.B) : Hex("#EDE7DC"));
         SetBrush(res, "AccentBg", Color.FromArgb((byte)(dark ? 56 : 36), accent.R, accent.G, accent.B));
     }
 

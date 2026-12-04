@@ -25,7 +25,9 @@ public static class PlanSnapshot
         string previousName = target.Name;
         // 定时按首个同名方案解析。导入/重命名可出现同名，不能替另一个对象移动定时目标。
         bool follows = document != null && IsScheduledTarget(document, target, availablePlans ?? document.Plans);
+        var localId = target.LocalScheduleId;
         target.CopyFrom(restored);
+        target.LocalScheduleId = localId; // Local identity survives undo and discard.
         return follows && FollowScheduledRename(document!, previousName, target.Name);
     }
 

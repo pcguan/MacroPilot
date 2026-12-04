@@ -31,7 +31,7 @@ public sealed class CloudLayoutTests
                 XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
                 string fixtures = Path.Combine(AppContext.BaseDirectory, "LayoutFixtures");
                 var app = XDocument.Load(Path.Combine(fixtures, "App.xaml"));
-                var window = XDocument.Load(Path.Combine(fixtures, "CloudWindow.xaml"));
+                var window = XDocument.Load(Path.Combine(fixtures, "CloudPage.xaml"));
                 var root = new XElement(window.Root!.Element(p + "Grid")!);
                 foreach (var node in root.DescendantsAndSelf())
                     foreach (var handler in new[] { "Click", "TextChanged", "SelectionChanged" }) node.Attribute(handler)?.Remove();

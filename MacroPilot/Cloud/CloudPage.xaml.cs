@@ -11,7 +11,7 @@ using MacroPilot.Services;
 
 namespace MacroPilot.Cloud;
 
-public partial class CloudWindow : Window
+public partial class CloudPage : UserControl, IDisposable
 {
     private readonly CloudAccountStore _account;
     private readonly CloudClient _client;
@@ -19,29 +19,38 @@ public partial class CloudWindow : Window
     private CancellationTokenSource? _operation;
     private bool _filling = true;
     private string _enteredPassword = "";
-    public List<MacroPlan> Downloaded { get; } = new();
-    public CloudWindow(IReadOnlyList<MacroPlan> plans, MacroPlan? selected)
+    private readonly List<MacroPlan> _downloaded = new();
+    private readonly Action<List<MacroPlan>> _import;
+    private TaskCompletionSource? _idle;
+    public bool IsBusy => _operation != null;
+    public Task CancelAndDrainAsync()
     {
-        _account = new CloudAccountStore();
+        _operation?.Cancel();
+        return _idle?.Task ?? Task.CompletedTask;
+    }
+    public void Dispose() => _client.Dispose();
+    public CloudPage(IReadOnlyList<MacroPlan> plans, MacroPlan? selected, Action<List<MacroPlan>> import, string? profileDirectory = null)
+    {
+        _import = import;
+        _account = new CloudAccountStore(profileDirectory);
         _client = new CloudClient(_account);
         InitializeComponent();
         LocalPlans.ItemsSource = plans;
         LocalPlans.SelectedItem = selected ?? plans.FirstOrDefault();
         FillLogin();
         _filling = false;
-        SourceInitialized += (_, _) => ThemeManager.ApplyWindowTitleBar(this, ThemeManager.EffectiveDark);
-        Closing += (_, e) => { if (_operation != null) { e.Cancel = true; _operation.Cancel(); } };
-        Closed += (_, _) => _client.Dispose();
-        Loaded += async (_, _) =>
+        Loaded += InitializeAccount;
+    }
+    private async void InitializeAccount(object sender, RoutedEventArgs args)
+    {
+        Loaded -= InitializeAccount;
+        RefreshAccount();
+        if (_account.Warning != null) StatusLabel.Text = _account.Warning;
+        if (_account.State.AutoLogin) await Run(async ct =>
         {
-            RefreshAccount();
-            if (_account.Warning != null) StatusLabel.Text = _account.Warning;
-            if (_account.State.AutoLogin) await Run(async ct =>
-            {
-                if (await CloudSignIn.Restore(_client, _account, ct)) await Refresh(ct);
-                else StatusLabel.Text = "登录已过期，请输入密码登录；可勾选保存密码以便下次自动登录。";
-            });
-        };
+            if (await CloudSignIn.Restore(_client, _account, ct)) await Refresh(ct);
+            else StatusLabel.Text = "登录已过期，请输入密码登录；可勾选保存密码以便下次自动登录。";
+        });
     }
     private void FillLogin()
     {
@@ -93,8 +102,6 @@ public partial class CloudWindow : Window
             EmptyLabel.Visibility = Visibility.Visible;
         }
         PlanControls.IsEnabled = logged && _operation == null;
-        ImportButton.Visibility = Downloaded.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        ImportButton.IsEnabled = _operation == null;
         UpdateCounts();
     }
     private void Selection_Changed(object sender, SelectionChangedEventArgs e) => UpdateCounts();
@@ -111,8 +118,9 @@ public partial class CloudWindow : Window
         if (_operation != null) return;
         // Each HTTP request has its own deadline. A full batch may legitimately exceed two minutes.
         using var cancel = new CancellationTokenSource();
+        _idle = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         _operation = cancel;
-        AccountControls.IsEnabled = PlanControls.IsEnabled = ImportButton.IsEnabled = false;
+        AccountControls.IsEnabled = PlanControls.IsEnabled = false;
         CancelButton.Visibility = Visibility.Visible;
         StatusLabel.Text = "正在连接云端…"; StatusLabel.ToolTip = null;
         try { await action(cancel.Token); }
@@ -120,10 +128,22 @@ public partial class CloudWindow : Window
         catch (Exception ex) { StatusLabel.Text = ex is System.Net.Http.HttpRequestException ? "无法连接云端。本地方案和执行不受影响。" : ex.Message; }
         finally
         {
-            _operation = null;
-            AccountControls.IsEnabled = true;
-            CancelButton.Visibility = Visibility.Collapsed;
-            RefreshAccount();
+            try
+            {
+                if (_downloaded.Count > 0)
+                {
+                    _import(new List<MacroPlan>(_downloaded));
+                    _downloaded.Clear();
+                }
+            }
+            finally
+            {
+                _operation = null;
+                AccountControls.IsEnabled = true;
+                CancelButton.Visibility = Visibility.Collapsed;
+                RefreshAccount();
+                _idle?.TrySetResult(); _idle = null;
+            }
         }
     }
     private async Task Refresh(CancellationToken ct)
@@ -244,7 +264,7 @@ public partial class CloudWindow : Window
             if (selection == null) { await Refresh(ct); selection = RemotePlans.Items.Cast<CloudPlanInfo>().ToList(); }
             string owner = _client.Session!.UserId;
             var plans = selection.Where(p => !_downloadedVersions.Contains($"{owner}:{p.Id}:{p.Revision}")).ToList();
-            if (plans.Count == 0) { StatusLabel.Text = "没有新的方案需要下载，已下载的副本会在返回后导入。"; return; }
+            if (plans.Count == 0) { StatusLabel.Text = "没有新的方案需要下载，已下载版本已添加到本地。"; return; }
             var result = await CloudBatch.Run(plans, p => p.Name, async (remote, token) =>
             {
                 var response = await _client.Download(remote.Id, token);
@@ -252,10 +272,10 @@ public partial class CloudWindow : Window
                 var ready = await Task.Run(() => CloudPackage.Read(response.Payload, response.Metadata.Sha256), token);
                 token.ThrowIfCancellationRequested();
                 string key = $"{owner}:{remote.Id}:{response.Metadata.Revision}";
-                if (_downloadedVersions.Add(key)) Downloaded.Add(ready);
+                if (_downloadedVersions.Add(key)) _downloaded.Add(ready);
                 return ready;
             }, ct, (i, name) => StatusLabel.Text = $"下载 {i}/{plans.Count}：{name}");
-            Report("下载", result, $"。返回后导入 {Downloaded.Count} 个本地副本，再手动保存。");
+            Report("下载", result, $"。添加至本地 {_downloaded.Count} 个本地副本，再手动保存。");
         });
     }
     private async void Delete_Click(object sender, RoutedEventArgs e)
@@ -272,6 +292,5 @@ public partial class CloudWindow : Window
             Report("删除", result, suffix);
         });
     }
-    private void Import_Click(object sender, RoutedEventArgs e) => Close();
     private void Cancel_Click(object sender, RoutedEventArgs e) => _operation?.Cancel();
 }
