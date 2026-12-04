@@ -24,6 +24,9 @@
     </Grid.ColumnDefinitions>
 
     <ui:TitleBar Grid.Row="0" Grid.ColumnSpan="2" Title="键鼠宏助手" ButtonsForeground="{DynamicResource Ink}">
+      <ui:TitleBar.Icon>
+        <ui:ImageIcon Source="{Binding Icon, RelativeSource={RelativeSource AncestorType={x:Type Window}}}"/>
+      </ui:TitleBar.Icon>
       <ui:TitleBar.Header>
         <StackPanel Orientation="Horizontal"><TextBlock Text="MacroPilot" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" Margin="10,0,14,0"/><StackPanel Name="GlobalRunControls" Orientation="Horizontal" Visibility="Collapsed"><TextBlock Text="{Binding Text, ElementName=RunStatusText}" VerticalAlignment="Center" Margin="8,0"/><Button Style="{StaticResource IconButton}" ToolTip="暂停" Content="{StaticResource GlyphPause}" ContentTemplate="{StaticResource CommandGlyph}" Click="Pause_Click" IsEnabled="{Binding IsEnabled, ElementName=PauseButton}"/><Button Style="{StaticResource IconButton}" ToolTip="继续" Content="{StaticResource GlyphPlay}" ContentTemplate="{StaticResource CommandGlyph}" Click="Resume_Click" IsEnabled="{Binding IsEnabled, ElementName=ResumeButton}"/><Button Style="{StaticResource IconButton}" ToolTip="停止" Content="{StaticResource GlyphStop}" ContentTemplate="{StaticResource CommandGlyph}" Click="Stop_Click" IsEnabled="{Binding IsEnabled, ElementName=StopButton}"/></StackPanel>
         <Button Name="ThemeToggleButton" HorizontalAlignment="Right" Margin="0,0,8,0" Width="40" Height="32"
